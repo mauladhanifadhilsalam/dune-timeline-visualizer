@@ -22,9 +22,11 @@ npm run e2e       # browser tests against the build (see Tests below)
   walks on through the great moments to *Chapterhouse*, and the ten thousand years before are there to explore
   (a tour started from any chosen moment goes on from there). A link to an event (`#jamis-duel`) skips all of
   it and goes straight there. While touring, a ring round the Tour button fills as each stop's time runs out,
-  and where a scene holds the tour (a landing, the battle) a line says what it is waiting for. Choosing an
-  event yourself (a light, the card's Earlier and Later, search, the arrow keys) ends the tour, and after
-  its last stop it says that it has ended.
+  and where a scene holds the tour (a landing, the battle) a line says what it is waiting for. A stop lasts
+  as long as its card takes to read (about four words a second after a first look, between 6.5 and 22
+  seconds), or as long as its scene takes to play out if that is longer: some thirteen minutes for the whole
+  tour. `→` moves on to the next stop sooner. Choosing an event yourself (a light, the card's Earlier and
+  Later, search, `←`) ends the tour, and after its last stop it says that it has ended.
 - **The path.** One glowing curve over a desert at dusk, with nine eras marked by gates. Each light is a
   dated event, coloured and tagged by the novel it comes from.
   - **Solid orbs** happen on the page.
@@ -92,7 +94,7 @@ npm run e2e       # browser tests against the build (see Tests below)
   The other half of the map, on the camera's side of the path, has its own life, out beyond where the camera
   rides: smugglers working a spice field (under the Harkonnens and in *Dune*), Sietch Tabr in its rock with a
   band of Fremen coming in off the sand in the sandwalk (and, at the Sardaukar raid, smoke pouring from its mouth
-  instead: the camera swings round over the path to look back at it, and turns back at the next event), a wild
+  instead: the camera leaves the path and goes out to it, and comes back at the next event), a wild
   worm in *Children of Dune*, and the pilgrims.
   Each stands on ground nearest a stretch of path in its own eras, so it shows whenever you look its way.
   Mesas, buttes and spines of rock are scattered over all the empty ground on both sides: rock outlasts every
@@ -136,6 +138,10 @@ npm run e2e       # browser tests against the build (see Tests below)
     heading held, and comes back down onto the thread at the far end.
   - The pace follows what you see, not the distance covered: a turn of the view counts as travel, so the
     ride slows through a bend and where the view comes round.
+  - One scene stands too far off the path to show from its event's light: Sietch Tabr, at the Sardaukar
+    raid. There the camera leaves the thread and goes out to stand before the sietch's mouth, off the wind
+    so the smoke leans across the view. The timeline stays on the raid meanwhile (era, scenes in view and
+    the bar do not follow the camera off the path), and the labels of the lights behind are hidden.
   - It eases in and out with no jolt at either end, and a ride that takes over from one still in the air
     (stepping on before the camera has arrived) keeps its speed.
   - Switching the scale in mid-ride carries the camera along with the event as it slides.
@@ -235,9 +241,10 @@ and the scene runs on a fake clock, one fixed step per frame, so every run sees 
 
 - `smoke`: the intro, stepping, the tour, search, the reckoning switch, filters, with no console error
 - `phone`: the event card is a short sheet on a phone and folds down to a bar
-- `battle`: the Battle of Arrakeen waits for the camera to come back from the Sietch Tabr raid
-- `tour`: the guided tour stays at the landings until they have played out, and says so; choosing an
-  event yourself ends it; it says when it has run out of stops
+- `battle`: the raid on Sietch Tabr takes the camera out to the sietch while the timeline stays on the raid,
+  and the Battle of Arrakeen waits for the camera to come back from it
+- `tour`: the guided tour stays at the landings until they have played out, and says so; `→` moves it on
+  and choosing an event yourself ends it; it says when it has run out of stops
 - `camera`: a jump across the eras lifts off the thread and holds its heading, stepping on in mid-ride
   keeps the camera moving, and labels stay on their lights while it rides
 - `map`: the map of Arrakis opens from an event's place, names its places without overlap, and leads back
@@ -402,7 +409,7 @@ after a traffic split or a rollback, later deploys keep that split until you sen
 
 | Input | Action |
 | --- | --- |
-| `←` `→` | Earlier / later event |
+| `←` `→` | Earlier / later event (on the guided tour, `→` moves on to its next stop) |
 | `Space` | Start or stop the guided tour |
 | `M` | The map of Arrakis, and back to the path |
 | `/` | Search |

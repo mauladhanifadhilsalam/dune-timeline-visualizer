@@ -460,10 +460,18 @@ export class WorldProps {
       });
   }
 
-  /** Where the camera should turn to look when this event is chosen, if a scene asks for it. */
-  turnTarget(eventId: string): THREE.Vector3 | null {
+  /**
+   * Where the camera should go to look when this event is chosen, if a scene asks for it: the
+   * scene's place and the way it faces (its +X, levelled). None on true scale, where the scenes
+   * are under the sand.
+   */
+  turnTarget(eventId: string): { at: THREE.Vector3; facing: THREE.Vector3 } | null {
+    if (this.presence < 0.5) return null;
     const piece = this.pieces.find((p) => p.event === eventId && p.turn && p.base);
-    return piece?.base ? piece.base.center.clone() : null;
+    if (!piece?.base) return null;
+    const at = piece.base.center.clone();
+    const facing = new THREE.Vector3(1, 0, 0).applyQuaternion(piece.base.quat).setY(0).normalize();
+    return { at, facing };
   }
 
   /** The path's parameter at its nearest point to (x, z), as the camera's focus would find it. */

@@ -128,6 +128,7 @@ export class TimelineLayer {
   private hovered: string | null = null;
   private selected: string | null = null;
   private keepClear: THREE.Vector3[] = [];
+  private muted = false;
   private placement: Placement | null = null;
   private focusT = 0;
   /** focusT the lifespan labels were last placed for; NaN forces a re-place. */
@@ -566,6 +567,14 @@ export class TimelineLayer {
     this.keepClear = points;
   }
 
+  /**
+   * Hide every boxed label but the chosen event's and the one under the pointer: the camera has
+   * left the path for a scene, and the names of the lights far behind it are only in the way.
+   */
+  setMuted(on: boolean): void {
+    this.muted = on;
+  }
+
   setSelected(id: string | null): void {
     const prev = this.selected ? this.byId.get(this.selected) : undefined;
     if (prev) prev.label.el.classList.remove('is-selected');
@@ -720,6 +729,7 @@ export class TimelineLayer {
           }
         }
       }
+      if (c.yields && this.muted) clash = true;
       if (!clash && c.yields) {
         for (let i = 0; i < clear.length; i += 2) {
           if (clear[i] > x0 && clear[i] < x1 && clear[i + 1] > y0 && clear[i + 1] < y1) {

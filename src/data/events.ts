@@ -424,7 +424,7 @@ export const EVENTS: TimelineEvent[] = [
     mode: 'depicted',
     novel: 'dune',
     category: 'conflict',
-    importance: 1,
+    importance: 2,
     summary:
       "Sardaukar strike Sietch Tabr. Paul's infant son by Chani is killed. Dune calls this child Leto II, the same name his twin half-brother will carry. Alia is taken to the Emperor, and later says she allowed herself to be captured.",
     people: ['Leto (son of Paul)', 'Chani', 'Alia Atreides'],

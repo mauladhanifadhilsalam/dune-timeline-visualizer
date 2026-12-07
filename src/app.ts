@@ -21,6 +21,7 @@ import { primerSections } from './ui/primer';
 import { Panel } from './ui/panel';
 import { Scrubber } from './ui/scrubber';
 import { Search } from './ui/search';
+import { tourStaySeconds } from './tour';
 
 type ScaleMode = 'story' | 'true';
 
@@ -232,6 +233,32 @@ export function createApp(): void {
    */
   let beforeTurn: Local | null = null;
 
+  /**
+   * The camera's focus has left the thread: it is out at a scene its event turned it to (the raid
+   * on Sietch Tabr, five hundred units off), or riding there or back. The moment on the path it
+   * belongs to is kept here, since the point of the path nearest the focus is then some other
+   * moment altogether, and the era, the scenes in view and the timeline bar would follow that.
+   */
+  let held: { t: number; id: string; riding: boolean } | null = null;
+  /** How far the viewer may pan from such a scene before the focus goes back to where they look. */
+  const HOLD_REACH = 240;
+
+  /** The moment on the path the camera is at. */
+  function focusT(): number {
+    if (held) {
+      let ok: boolean;
+      if (held.riding) ok = world.goal() === held.id;
+      else {
+        const scene = props.turnTarget(held.id);
+        // (While the scale slides, and on true scale, the scene is not where it was, or not there.)
+        ok = morph !== null || !scene || scene.at.distanceTo(world.controls.target) < HOLD_REACH;
+      }
+      if (ok) return held.t;
+      held = null;
+    }
+    return path.nearestT(world.controls.target);
+  }
+
   function eventPose(id: string): { eye: THREE.Vector3; target: THREE.Vector3 } | null {
     const pos = layer.eventPosition(id, new THREE.Vector3());
     const t = layer.eventT(id);
@@ -241,18 +268,25 @@ export function createApp(): void {
     const d = eventDistance(ev.importance, world.width / world.height);
     const target = pos.clone().addScaledVector(UP, -1);
 
-    // A scene on the camera's own side of the path: turn round over the path and look back across
-    // the event's light at it, low enough that it and the sky above it are in frame. The event
-    // stays the focus, so the era and the scrubber do not change.
+    // A scene on the camera's own side of the path, too far off to show from the event's light:
+    // go out to it. The camera stands before it, far enough back that the whole of it is in the
+    // frame. The event stays the moment the timeline is at (`held`), so the era and the scrubber
+    // do not change.
     const scene = props.turnTarget(id);
     if (scene) {
       if (!beforeTurn) {
-        path.frameAt(path.nearestT(world.controls.target), localFrame);
+        path.frameAt(focusT(), localFrame);
         beforeTurn = toLocal(tmpA.copy(world.camera.position).sub(world.controls.target), localFrame);
       }
-      const away = tmpB.copy(target).sub(scene).setY(0).normalize();
-      const eye = target.clone().addScaledVector(away, d * 1.3).addScaledVector(UP, d * 0.28);
-      return { eye, target };
+      // Before the way it faces, but off the wind (which blows along +X, as the banners fly):
+      // smoke from a fire there then leans across the view instead of into the lens.
+      const from = tmpB.copy(scene.facing);
+      from.x *= 0.3;
+      from.normalize();
+      const look = scene.at.clone().addScaledVector(UP, d * 0.25);
+      // (A portrait screen stands further back from everything, but not out of sight of a fire.)
+      const eye = look.clone().addScaledVector(from, Math.min(d * 2, 230)).addScaledVector(UP, d * 0.3);
+      return { eye, target: look };
     }
     // Leaving such a scene: back to the angle from before the turn. If that was from far off (the
     // scene was picked from the overview), the default framing instead: restoring it would lift
@@ -271,7 +305,7 @@ export function createApp(): void {
     const offset = tmpA.copy(world.camera.position).sub(world.controls.target);
     const dist = offset.length();
     if (!turned && dist > d * 0.45 && dist < d * 2.6) {
-      path.frameAt(path.nearestT(world.controls.target), localFrame);
+      path.frameAt(focusT(), localFrame);
       const across = offset.dot(localFrame.side);
       const along = offset.dot(localFrame.tangent);
       const up = Math.max(offset.y, d * 0.12);
@@ -348,8 +382,16 @@ export function createApp(): void {
    * slowly and a straight quickly. A step to a neighbour takes about two seconds, a jump across
    * eras up to six. A ride that takes over from one still under way keeps its speed.
    */
-  function rideTo(t1: number, endTarget: THREE.Vector3, endEye: THREE.Vector3, done?: () => void): void {
+  function rideTo(
+    t1: number,
+    endTarget: THREE.Vector3,
+    endEye: THREE.Vector3,
+    done?: () => void,
+    /** Told the moment on the path the ride has reached, as it goes. */
+    at?: (t: number) => void,
+  ): void {
     if (reducedMotion.matches) {
+      at?.(t1);
       world.flyTo(endEye, endTarget, 0, done);
       return;
     }
@@ -357,10 +399,11 @@ export function createApp(): void {
     const target0 = world.controls.target.clone();
     // From high above (the overview) there is no thread to ride yet: glide straight down to it.
     if (eye0.distanceTo(target0) > 300) {
+      at?.(t1);
       world.flyTo(endEye, endTarget, 2.4, done);
       return;
     }
-    const t0 = path.nearestT(target0);
+    const t0 = focusT();
     const f0 = path.frameAt(t0, makeFrame());
     const f1 = path.frameAt(t1, makeFrame());
     const aim0 = toLocal(target0.clone().sub(f0.pos), f0);
@@ -369,6 +412,10 @@ export function createApp(): void {
     const view1 = toLocal(endEye.clone().sub(endTarget), f1);
     const distance = Math.abs(t1 - t0) * path.length;
     const pullBack = Math.min(distance / 1400, 1) * 0.55;
+    // Out to a scene off the thread, or back from one: over the dunes between in a low arc,
+    // rather than skimming them.
+    const sideways = Math.hypot(aim1[0] - aim0[0], aim1[2] - aim0[2]);
+    const hop = THREE.MathUtils.smoothstep(sideways, 120, 400) * 46;
     const cruise = THREE.MathUtils.smoothstep(distance, CRUISE_FROM, CRUISE_FULL);
     const edge = THREE.MathUtils.clamp(CRUISE_EDGE / Math.max(distance, 1), 0.2, 0.5);
     const ease = THREE.MathUtils.smootherstep;
@@ -393,6 +440,7 @@ export function createApp(): void {
         f.pos.z *= 1 - w;
       }
       fromLocal(lerpLocal(aim0, aim1, k), f, target).add(f.pos);
+      if (hop > 0) target.y += hop * Math.sin(Math.PI * k) ** 2;
       const view = lerpView(view0, view1, k);
       const near = 1 + pullBack * Math.sin(Math.PI * k);
       const far = Math.max(near, CRUISE_DISTANCE / Math.max(Math.hypot(view[0], view[1], view[2]), 1));
@@ -424,6 +472,7 @@ export function createApp(): void {
     const total = seen[N];
     if (!(total > 1e-3)) {
       // Nowhere to go: already there.
+      at?.(t1);
       world.flyTo(endEye, endTarget, 0, done);
       return;
     }
@@ -436,11 +485,13 @@ export function createApp(): void {
     world.flyAlong(
       (p, eye, target) => {
         // p is the share of all that seen so far; find where along the ride that is.
-        const at = p * total;
-        while (i < N - 1 && seen[i + 1] < at) i++;
-        while (i > 0 && seen[i] > at) i--;
+        const far = p * total;
+        while (i < N - 1 && seen[i + 1] < far) i++;
+        while (i > 0 && seen[i] > far) i--;
         const span = seen[i + 1] - seen[i];
-        route((i + (span > 0 ? THREE.MathUtils.clamp((at - seen[i]) / span, 0, 1) : 0)) / N, eye, target);
+        const k = (i + (span > 0 ? THREE.MathUtils.clamp((far - seen[i]) / span, 0, 1) : 0)) / N;
+        route(k, eye, target);
+        at?.(t0 + (t1 - t0) * k);
       },
       duration,
       done,
@@ -452,8 +503,28 @@ export function createApp(): void {
     const pose = eventPose(id);
     const t = layer.eventT(id);
     if (!pose || t === null) return;
-    rideTo(t, pose.target, pose.eye, done);
+    // To a scene off the thread, or back from one: the ride says where on the path it is, since
+    // the camera's focus cannot (see `held`).
+    const out = props.turnTarget(id) !== null;
+    const hold = out || held !== null;
+    let reached = focusT();
+    rideTo(
+      t,
+      pose.target,
+      pose.eye,
+      () => {
+        if (held?.id === id && held.riding) held = out ? { t, id, riding: false } : null;
+        done?.();
+      },
+      hold
+        ? (now) => {
+            reached = now;
+            if (held?.id === id && held.riding) held.t = now;
+          }
+        : undefined,
+    );
     world.setGoal(id);
+    held = hold ? { t: reached, id, riding: true } : null;
   }
 
   function overviewPose(): { eye: THREE.Vector3; target: THREE.Vector3 } {
@@ -700,10 +771,12 @@ export function createApp(): void {
    * (the scale changed under it, say) and would then never report.
    */
   function tourArrived(id: string): void {
-    // Long enough to read the card, or for the event's scene to play through, whichever is
-    // longer; a scene that holds the tour says so, or the wait looks like the tour has stalled.
+    // Long enough to read the card, which depends on how much it says, or for the event's scene
+    // to play through, whichever is longer; a scene that holds the tour says so, or the wait
+    // looks like the tour has stalled.
     const hold = props.tourHold(id);
-    tourStay = Math.max(reducedMotion.matches ? 9 : 6.5, hold?.seconds ?? 0);
+    const ev = res.byId.get(id);
+    tourStay = ev ? tourStaySeconds(ev, hold?.seconds ?? 0, reducedMotion.matches) : 6.5;
     tourAt = elapsed + tourStay;
     if (hold) {
       showHint(`The tour stays here ${hold.what}.`);
@@ -1014,6 +1087,13 @@ export function createApp(): void {
       case 'ArrowLeft': {
         if (t.closest('.scrub-track')) return;
         e.preventDefault();
+        // On the tour, → moves on to its next stop without waiting out the stay: a stop lasts as
+        // long as its card takes an unhurried reader.
+        if (state.touring && e.key === 'ArrowRight') {
+          tourAt = null;
+          tourStep();
+          break;
+        }
         stopTour();
         const { prev, next } = neighbours(state.selected);
         const target = e.key === 'ArrowRight' ? next : prev;
@@ -1107,7 +1187,7 @@ export function createApp(): void {
     else if (choice.at && res.byId.has(choice.at)) select(choice.at);
     else if (choice.tour) {
       startTour();
-      flashHint(coarsePointer.matches ? 'Tap anywhere to stop the tour.' : 'Click, drag or press Space to stop the tour.', 5000);
+      flashHint(coarsePointer.matches ? 'Tap anywhere to stop the tour.' : '→ moves on sooner. Click, drag or press Space to stop the tour.', 6000);
     } else if (res.byId.has(START)) select(START, { done: hint });
     else hint();
   }
@@ -1206,7 +1286,10 @@ export function createApp(): void {
         // (Carrying the camera ends its flight; any other flight, to the overview say, goes on.)
         if (outrun || !world.isFlying()) world.translate(followNext.sub(followPrev));
       }
-      if (!morph && outrun && sel) flyToEvent(sel);
+      // Out at a scene the event turned the camera to, the scene has gone elsewhere too (or, on
+      // true scale, under the sand): find the event's view again.
+      if (!morph && sel && (outrun || beforeTurn || props.turnTarget(sel))) flyToEvent(sel);
+      else if (!morph && !sel) held = null;
     }
 
     world.update(dt);
@@ -1217,7 +1300,8 @@ export function createApp(): void {
       if (id !== state.hovered) setHover(id);
     }
 
-    const t = path.nearestT(world.controls.target);
+    const t = focusT();
+    layer.setMuted(held !== null && !held.riding);
     layer.update(world.camera, elapsed, world.width, world.height, blockedRects(), t);
     props.update(elapsed, dt, t, world.height, world.pixelRatio, !world.isFlying());
     pathMesh.tick(elapsed);

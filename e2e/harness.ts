@@ -41,11 +41,14 @@ export interface GoldenPathWindow {
       renderer: { domElement: HTMLCanvasElement };
     };
     layer: {
+      focusT: number;
+      eventT(id: string): number | null;
       labels: { el: HTMLElement; obj: { position: { clone(): { project(c: unknown): Xyz } }; center: { x: number } } }[];
     };
     props: {
       sceneSamples(id: string): { kind: string; points: { clone(): { project(c: unknown): { x: number; y: number; z: number } } }[] }[];
       tourHold(id: string): { what: string; seconds: number } | null;
+      turnTarget(id: string): { at: Xyz } | null;
       [k: string]: unknown;
     };
     res: { events: { id: string; importance: number }[] };

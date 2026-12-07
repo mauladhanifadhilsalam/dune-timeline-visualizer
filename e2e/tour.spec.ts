@@ -72,10 +72,35 @@ test('the tour says when it has run out of stops', async ({ page }) => {
   await page.keyboard.press(' ');
   await expect(page.locator('.panel-title')).toHaveText('Daniel and Marty');
   await expect(tour).toHaveAttribute('aria-pressed', 'true');
-  // The ride there, then an ordinary stop's stay.
+  // The ride there, then long enough to read its card: some fourteen seconds for 45 words.
   await step(page, 11);
+  await expect(tour).toHaveAttribute('aria-pressed', 'true');
+  await step(page, 7);
   await expect(tour).toHaveAttribute('aria-pressed', 'false');
   const hint = page.locator('#hint');
   await expect(hint).toHaveClass(/\bon\b/);
   await expect(hint).toHaveText('The tour ends here.');
+});
+
+test('on the tour the right arrow moves on to the next stop, the left arrow ends it', async ({ page }) => {
+  await useSceneClock(page);
+  await page.goto('./?e2e#first-worm-ride');
+  await step(page, 4);
+  const tour = page.locator('#btn-tour');
+  const title = page.locator('.panel-title');
+  await page.keyboard.press(' ');
+  await expect(title).toHaveText('Paul drinks the Water of Life');
+  // Before the camera has even arrived, on to the stop after: the raid on Sietch Tabr.
+  await step(page, 0.6);
+  await page.keyboard.press('ArrowRight');
+  await expect(title).toHaveText("Raid on Sietch Tabr; Paul's son is killed");
+  await expect(tour).toHaveAttribute('aria-pressed', 'true');
+  // At rest there, again, well before its stay is up.
+  await step(page, 6);
+  await page.keyboard.press('ArrowRight');
+  await expect(title).toHaveText('Battle of Arrakeen');
+  await expect(tour).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('ArrowLeft');
+  await expect(tour).toHaveAttribute('aria-pressed', 'false');
+  await expect(title).toHaveText("Raid on Sietch Tabr; Paul's son is killed");
 });
