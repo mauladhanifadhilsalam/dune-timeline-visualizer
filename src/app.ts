@@ -3,6 +3,7 @@ import { CONTRADICTIONS, ERAS, EVENTS, LIFELINES, NOVELS } from './data';
 import type { Category, Certainty, Mode, NovelId, Reckoning } from './data/types';
 import { createDesert } from './scene/desert';
 import { defaultEye, eventDistance } from './scene/framing';
+import { Pace } from './scene/pace';
 import { SkyLight } from './scene/skies';
 import { ArrakisMap } from './scene/map/arrakis-map';
 import { PLACES } from './data/arrakis';
@@ -136,7 +137,8 @@ export function createApp(): void {
   world.scene.add(props.group);
   const skyLight = new SkyLight();
   // The browser tests' window into the scene: `?e2e` only, nothing else reads it.
-  if (new URLSearchParams(location.search).has('e2e')) Object.assign(window, { __goldenPath: { world, props, layer, res } });
+  const watched = new URLSearchParams(location.search).has('e2e');
+  if (watched) Object.assign(window, { __goldenPath: { world, props, layer, res } });
 
   const scaleOf = (r: Resolved, mode: ScaleMode): Scale => (mode === 'story' ? r.narrative : r.linear);
   let current: Placement = placementFrom(res, scaleOf(res, state.scale));
@@ -1244,6 +1246,11 @@ export function createApp(): void {
   syncMotion();
   reducedMotion.addEventListener('change', syncMotion);
 
+  // On a machine that cannot keep up, give up some sharpness, then the shadows, for a smooth ride.
+  // (Not for the browser tests, whose clock says nothing about how long a frame took to draw.)
+  const pace = watched ? null : new Pace();
+  document.addEventListener('visibilitychange', () => pace?.rest());
+
   function frameLoop(): void {
     // performance.now() rather than the rAF timestamp: identical in browsers, and it lets a test
     // harness with a fake clock drive the animation deterministically.
@@ -1251,6 +1258,11 @@ export function createApp(): void {
     const dt = Math.min(Math.max((now - last) / 1000, 0), 0.1);
     last = now;
     elapsed += dt;
+    const detail = pace?.frame(now);
+    if (detail) {
+      world.setResolution(detail.resolution);
+      desert.setShadows(detail.shadows);
+    }
     if (state.touring && tourAt !== null && elapsed >= tourAt) {
       tourAt = null;
       tourStep();

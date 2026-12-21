@@ -42,8 +42,10 @@ npm run e2e       # browser tests against the build (see Tests below)
   so the scene above shows whole; tap the title or swipe up to open it again. It stays as you left it from one
   event to the next.
 - **The world.** Set pieces stand beside the events they belong to:
-  - a Guild heighliner at the Guild's founding
-  - Arrakeen and the Shield Wall, with ornithopters overhead and a landing field on the city's near edge.
+  - a Guild heighliner at the Guild's founding: a keel and ribs round an open hold with ranks of frigates
+    cradled in it, the Navigator's chamber glowing with spice gas at the prow, lighters going to and fro below
+  - Arrakeen and the Shield Wall: a walled mud-brick town of domes, windtraps and lit windows round the
+    Residency, with ornithopters overhead and a landing field on the city's near edge.
     The night Yueh betrays the Duke, the house shield over the Residency flickers and goes out; at the next
     event fires burn through the city under smoke, and the Harkonnen and Sardaukar frigates come down on its
     field
@@ -65,10 +67,12 @@ npm run e2e       # browser tests against the build (see Tests below)
   - a thumper drumming for Paul's first maker, with the worm it called circling, a rider on its back
   - the Battle of Arrakeen, played through once the camera has come to rest on it (until then the wall stands
     whole, even while it is in view from the raid on Sietch Tabr): the family atomics flash against the Shield
-    Wall, that stretch of it slumps into rubble and boulders, the storm pours through the gap, and Fremen
-    ride in behind it on five worms, a file of riders on each, to fall on the Emperor's landed frigates,
-    where lasgun fire flickers. Then it sinks back into the sand and replays
-  - sandworms, with wormsign: a mound of sand riding over the head while it runs just under the surface
+    Wall, that stretch of it slumps into rubble and boulders, the storm pours through the gap with lightning in
+    it, and Fremen come in behind it, a file of riders on each of five worms and more on foot between them, to
+    fall on the Emperor's camp: his metal hutment, his frigates in a ring about it and his Sardaukar in their
+    ranks, under lasgun fire. Then it sinks back into the sand and replays
+  - sandworms: plated rings that ride up over each other as they turn, a round maw set with crysknife teeth,
+    and wormsign, a mound of sand riding over the head while it runs just under the surface
   - a crysknife
   - the spice blow that takes Liet-Kynes
   - thinking-machine wreckage from the Jihad
@@ -78,6 +82,9 @@ npm run e2e       # browser tests against the build (see Tests below)
   - the Preacher, blind Paul come back, preaching from the steps of Alia's temple to a throng in the plaza,
     in silhouette against its lit door
   - Leto II in the sandtrout skin, running across the sand faster than any animal, throwing up a long plume
+  - Leto II enthroned, at the event of his long peace: the body of a worm in the making on the Royal Cart, with
+    the human face and hands that are all that is left of him, his Fish Speakers drawn up on either side and
+    petitioners at his feet
   - Leto II's Citadel inside the walled Sareer, the one desert he kept on a green Arrakis. The terrain is
     masked back to sand inside its wall, and the label notes that his journals are later excavated at
     Dar-es-Balat
@@ -85,7 +92,7 @@ npm run e2e       # browser tests against the build (see Tests below)
     the Royal Road crossing it on a stone bridge. At Hwi Noree's event the wedding procession walks the road,
     his Royal Cart at its head and the Fish Speakers behind, up the ramp and over the bridge. From his death
     the bridge is cut, his body lies in the current below it and the sandtrout spread from it. It is the same
-    body in both, one definition at one size, so he is as large falling as riding
+    body in all three, one definition, so he is the same creature enthroned, riding and falling
   - ships of the Scattering lifting off after his death
   - on Rakis in *Heretics*, pilgrims walking to Keen under a Priesthood ornithopter, and then Keen in ruins and
     burning as the Honored Matres destroy the planet, their attack ships passing over; on Chapterhouse, the
@@ -107,6 +114,10 @@ npm run e2e       # browser tests against the build (see Tests below)
   and put a hawk on the ducal crest: black over green, with the crest's hawk displayed across the division in
   gold. It is deliberately not the 2021 film's banner, which is that studio's design.
 
+  Herbert describes almost none of the ships, so theirs are drawn from what he says of their owners: hawk-prowed
+  for the Atreides, slab-sided for the Harkonnens, ribbed and gilded for the Emperor, whatever would fly for the
+  Scattering, narrow blades for the Honored Matres. None is copied from a film or a game.
+
   Each one only appears in the eras the books put it in. It rises from the sand as you arrive and sinks as you
   leave, so a snaking path never shows one era's props on another's horizon. Scenes (the storm, the thumper,
   the breach, the landings, the dinner, Paul's walk, the Preacher) are tighter still: they only show near their
@@ -121,6 +132,12 @@ npm run e2e       # browser tests against the build (see Tests below)
   - a damp olive haze over Leto II's green Arrakis, under a softer, yellower sun
   - smoke-red, the sun a coal, as Rakis burns
   - colder and paler on Chapterhouse, the Bene Gesserit's own world
+
+  Everything stands in that one sky (`src/scene/air.ts`): distance fades into its colour in the direction you
+  are looking, metal and water reflect it, dust and smoke are lit by it, and the low sun throws long shadows
+  over rippled sand. Surfaces (rock, plaster, riveted hull, worm hide) are drawn in the shader
+  (`src/scene/props/surface.ts`), so there is no texture to download. On a machine that cannot keep up, the
+  scene gives up some sharpness, then the shadows, and does not take them back (`src/scene/pace.ts`).
 - **The map of Arrakis.** The Map button (or `M`) swaps the path for a relief model of the planet's north
   polar regions, after the map and Cartographic Notes in *Dune*: the Shield Wall round the Imperial Basin
   with Arrakeen at its rim and the Old Gap cut through it, Carthag, Sietch Tabr, Mt. Idaho, the Polar Sink,
@@ -203,13 +220,14 @@ src/
   data/          events, eras, novels, lifespans, contradictions, places of Arrakis (hand-curated, tested)
   timeline/      reckoning resolution, story/true time scales, placement morphing, formatting
   scene/         Three.js: desert (terrain ecology shader, forest, spice motes), sky and moons,
-                 the path, markers and labels, camera
+                 the air they share, the path, markers and labels, camera, frame-rate watch
   scene/map/     the map of Arrakis: relief (heights from the book's features) and the model
   scene/props/   set pieces: catalog (what stands where and when), placement solver, heighliner,
                  Arrakeen, harvester, sandworm, crysknife, wreckage, storm, Shield Wall and the
                  Battle of Arrakeen (collapse, worm charge), thumper, the walk, the Idaho River,
                  fleets (launching and landing), sietch, processions, the Preacher, the no-ship,
-                 rock outcrops, particles
+                 Leto II, ships by house, rock outcrops, particles; the kit they are built from
+                 (`kit.ts`) and what they are made of (`surface.ts`)
   ui/            panel, scrubber, search, about/index dialogs
 ```
 

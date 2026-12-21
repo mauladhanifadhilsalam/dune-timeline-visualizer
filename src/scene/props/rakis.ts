@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { rng } from '../noise';
 import { Fires, type FireSpot } from './fire';
 import { buildShip } from './ships';
+import { Kit } from './kit';
 import type { Particles } from './particles';
+import { surface } from './surface';
 
 const RUINS = 60;
 
@@ -24,11 +26,32 @@ export class RakisBurning {
   constructor() {
     const rand = rng(15214);
     // Broken blocks: what is left of the old town, low and jagged, charred.
-    const ruins = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(Math.SQRT1_2 * 0.82, Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0),
-      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true }),
-      RUINS,
-    );
+    const shell = new Kit();
+    for (const [x, z, w, d, h] of [[0, 0.44, 1, 0.12, 1], [0.44, 0, 0.12, 1, 0.72], [-0.44, -0.1, 0.12, 0.8, 0.5], [0.1, -0.44, 0.7, 0.12, 0.34]]) {
+      // Walls left standing round nothing, broken off along ragged tops.
+      const wall = new THREE.BoxGeometry(w, 1, d, 5, 1, 1).translate(0, 0.5, 0);
+      const p = wall.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) if (p.getY(i) > 0.5) p.setY(i, h * (0.62 + 0.5 * Math.abs(Math.sin((p.getX(i) + p.getZ(i)) * 23 + x * 9))));
+      shell.add(wall, '#ffffff', { at: [x, 0, z], shade: [0.55, 1.1] });
+    }
+    shell.add(new THREE.DodecahedronGeometry(0.3, 0), '#ffffff', { at: [0.1, 0.08, 0.05], scale: [1.3, 0.6, 1.1] });
+    const burnt = surface({ grain: 'masonry', dust: 0.1, vertexColors: true, roughness: 1, side: THREE.DoubleSide });
+    const drawn = burnt.onBeforeCompile;
+    burnt.onBeforeCompile = (shader, renderer) => {
+      drawn.call(burnt, shader, renderer);
+      // Still alight inside, so the walls read against the smoke.
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        // Heat showing through in fine cracks, over a dull glow where the fire is.
+        vec3 cp = vSurf * 0.7 + (air_n3(vSurf * 0.5) - 0.5) * 1.6;
+        float crack = 1.0 - abs(air_n3(cp) * 2.0 - 1.0);
+        float heat = smoothstep(0.4, 0.72, air_n3(vSurf * 0.09));
+        totalEmissiveRadiance += vec3(1.0, 0.2, 0.035) * (0.04 + heat * (0.17 + 0.32 * smoothstep(0.93, 1.0, crack)));`,
+      );
+    };
+    burnt.customProgramCacheKey = () => 'ruins';
+    const ruins = new THREE.InstancedMesh(shell.build(), burnt, RUINS);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const c = new THREE.Color();
@@ -43,7 +66,7 @@ export class RakisBurning {
       q.setFromEuler(new THREE.Euler((rand() - 0.5) * 0.35, rand() * Math.PI, (rand() - 0.5) * 0.35));
       m.compose(new THREE.Vector3(x, -6, z), q, new THREE.Vector3(6 + rand() * 12, h + 6, 6 + rand() * 12));
       ruins.setMatrixAt(i, m);
-      ruins.setColorAt(i, c.set('#3a2a22').offsetHSL(0, 0, (rand() - 0.5) * 0.08));
+      ruins.setColorAt(i, c.set('#7d5c49').offsetHSL(0, 0, (rand() - 0.5) * 0.08));
       if (i % 6 === 0) spots.push({ x, y: h * 0.7, z, size: 6 + rand() * 6 });
     }
     this.fires = new Fires(spots, 34);

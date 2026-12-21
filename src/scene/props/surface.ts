@@ -18,6 +18,8 @@ export interface SurfaceOptions extends THREE.MeshStandardMaterialParameters {
   scale?: number;
   /** 0..1: how much sand has settled on whatever faces up. */
   dust?: number;
+  /** Lamps that light this one model, in its own frame: far cheaper than lights for the whole scene. */
+  lamps?: { at: THREE.Vector3[]; color: THREE.ColorRepresentation; reach: number };
 }
 
 /** Blown sand, where it lies on things. */
@@ -86,11 +88,16 @@ const GRAINS: Record<Grain, string> = {
  * hand; it has a grain of its own; and sand lies on it where sand would. Fine grain fades out with
  * distance instead of shimmering.
  */
-export function surface({ grain = 'plain', scale = 1, dust = 0, ...params }: SurfaceOptions): THREE.MeshStandardMaterial {
+export function surface({ grain = 'plain', scale = 1, dust = 0, lamps, ...params }: SurfaceOptions): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial(params);
   mat.onBeforeCompile = (shader) => {
     breathe(shader);
     shader.uniforms.uGrain = { value: 1 / scale };
+    if (lamps) {
+      shader.uniforms.uLampAt = { value: lamps.at };
+      shader.uniforms.uLamp = { value: new THREE.Color(lamps.color) };
+      shader.uniforms.uLampReach = { value: lamps.reach };
+    }
     shader.uniforms.uDust = { value: new THREE.Vector4(DUST.r, DUST.g, DUST.b, dust) };
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -118,6 +125,7 @@ export function surface({ grain = 'plain', scale = 1, dust = 0, ...params }: Sur
         ${AIR_GLSL}
         uniform float uGrain;
         uniform vec4 uDust;
+        ${lamps ? `uniform vec3 uLampAt[${lamps.at.length}]; uniform vec3 uLamp; uniform float uLampReach;` : ''}
         varying vec3 vSurf;
         varying vec3 vSurfN;
         float grainHeight;
@@ -176,6 +184,16 @@ export function surface({ grain = 'plain', scale = 1, dust = 0, ...params }: Sur
       .replace(
         '#include <lights_fragment_end>',
         /* glsl */ `#include <lights_fragment_end>
+        ${
+          lamps
+            ? /* glsl */ `
+        for (int i = 0; i < ${lamps.at.length}; i++) {
+          vec3 to = uLampAt[i] - vSurf;
+          float d = length(to) / uLampReach;
+          reflectedLight.indirectDiffuse += material.diffuseColor * uLamp * max(dot(normalize(to), normalize(vSurfN)) * 0.8 + 0.2, 0.0) / (1.0 + d * d * 4.0);
+        }`
+            : ''
+        }
         {
           // The sky in the surface: sharp in polished metal, smeared toward straight up in dull.
           vec3 mirror = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
@@ -184,6 +202,6 @@ export function surface({ grain = 'plain', scale = 1, dust = 0, ...params }: Sur
         }`,
       );
   };
-  mat.customProgramCacheKey = () => `surface-${grain}-${dust > 0}`;
+  mat.customProgramCacheKey = () => `surface-${grain}-${dust > 0}-${lamps?.at.length ?? 0}`;
   return mat;
 }

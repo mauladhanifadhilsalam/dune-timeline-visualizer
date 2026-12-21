@@ -17,6 +17,8 @@ export type ShipStyle = 'hawk' | 'brute' | 'lion' | 'hauler' | 'lance';
 
 interface ShipModel {
   hull: THREE.BufferGeometry;
+  /** The hull without its small parts, for ships seen small and in numbers. */
+  far: THREE.BufferGeometry;
   /** Windows and running lights. */
   lamps: THREE.BufferGeometry;
   /** The mouths of the engines, bright when they fire. */
@@ -158,7 +160,7 @@ const MODELS: Record<ShipStyle, () => ShipModel> = {
     legs(kit, [[10, 3.2], [-9, 4.6]], -2.5, dark);
     const nozzles = lifts(kit, fire, [[7, 3.1], [-10, 3.7]], -4.6, 1.7, dark);
     ports(lamps, ribs, -13, 12, 1.7, 0.12);
-    return { hull: kit.build(), lamps: mergeGeometries(lamps.map((g) => g.toNonIndexed())), fire: mergeGeometries(fire), nozzles, mast: [-5, 4, 0] };
+    return { far: kit.far(2.4), hull: kit.build(), lamps: mergeGeometries(lamps.map((g) => g.toNonIndexed())), fire: mergeGeometries(fire), nozzles, mast: [-5, 4, 0] };
   },
 
   brute: () => {
@@ -199,7 +201,7 @@ const MODELS: Record<ShipStyle, () => ShipModel> = {
     legs(kit, [[12, 5.4], [-2, 6.4], [-16, 6]], -3, dark);
     const nozzles = lifts(kit, fire, [[8, 3.4], [-11, 3.6]], -5.2, 2.1, dark);
     ports(lamps, ribs, 4, 16, 2.2, -0.1, [0.9, 0.3]);
-    return { hull: kit.build(), lamps: mergeGeometries(lamps.map((g) => g.toNonIndexed())), fire: mergeGeometries(fire), nozzles, mast: [-4, 10, 0] };
+    return { far: kit.far(2.4), hull: kit.build(), lamps: mergeGeometries(lamps.map((g) => g.toNonIndexed())), fire: mergeGeometries(fire), nozzles, mast: [-4, 10, 0] };
   },
 
   lion: () => {
@@ -241,7 +243,7 @@ const MODELS: Record<ShipStyle, () => ShipModel> = {
     const nozzles = lifts(kit, fire, [[6, 2.8], [-9, 3.3]], -4.8, 1.7, dark);
     ports(lamps, ribs, -14, 17, 1.5, 0.05);
     ports(lamps, ribs, -11, 6, 2, 0.42);
-    return { hull: kit.build(), lamps: mergeGeometries(lamps.map((g) => g.toNonIndexed())), fire: mergeGeometries(fire), nozzles, mast: [-4, 6, 0] };
+    return { far: kit.far(2.4), hull: kit.build(), lamps: mergeGeometries(lamps.map((g) => g.toNonIndexed())), fire: mergeGeometries(fire), nozzles, mast: [-4, 6, 0] };
   },
 
   hauler: () => {
@@ -276,7 +278,7 @@ const MODELS: Record<ShipStyle, () => ShipModel> = {
     for (const [y, z] of [[2.2, 3.6], [2.2, -3.6], [-1.8, 0]]) thruster(kit, fire, [-21, y, z], 2.4, 5, dark);
     legs(kit, [[11, 3], [-14, 3.4]], -2, dark);
     const nozzles = lifts(kit, fire, [[9, 3], [-12, 3]], -3.8, 2, dark);
-    return { hull: kit.build(), lamps: mergeGeometries(lamps.map((g) => g.toNonIndexed())), fire: mergeGeometries(fire), nozzles, mast: [-5, 6, 0] };
+    return { far: kit.far(2.4), hull: kit.build(), lamps: mergeGeometries(lamps.map((g) => g.toNonIndexed())), fire: mergeGeometries(fire), nozzles, mast: [-5, 6, 0] };
   },
 
   lance: () => {
@@ -302,7 +304,7 @@ const MODELS: Record<ShipStyle, () => ShipModel> = {
     legs(kit, [[8, 1.8], [-10, 3]], -1.4, dark);
     const nozzles = lifts(kit, fire, [[6, 1.6], [-9, 2.4]], -2.6, 1.3, dark);
     ports(lamps, ribs, -8, 13, 1.8, 0.2, [1.1, 0.24]);
-    return { hull: kit.build(), lamps: mergeGeometries(lamps.map((g) => g.toNonIndexed())), fire: mergeGeometries(fire), nozzles, mast: [-4, 3, 0] };
+    return { far: kit.far(2.4), hull: kit.build(), lamps: mergeGeometries(lamps.map((g) => g.toNonIndexed())), fire: mergeGeometries(fire), nozzles, mast: [-4, 3, 0] };
   },
 };
 

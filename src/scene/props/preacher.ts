@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { haloTexture } from '../halo';
+import { Kit, batter, box, dome } from './kit';
+import { surface } from './surface';
 import { SKIN, buildFigure, figureGeometry } from './figure';
 
-const stone = new THREE.MeshStandardMaterial({ color: '#b8a384', roughness: 0.9, flatShading: true });
+const stone = surface({ grain: 'masonry', scale: 1.1, dust: 0.3, vertexColors: true, roughness: 0.9 });
 /** The temple's lamps, seen through its open door. */
 const lit = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb36a').multiplyScalar(1.3) });
 
@@ -29,24 +31,52 @@ export class Preacher {
   private readonly dummy = new THREE.Object3D();
 
   constructor() {
-    const box = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material = stone) => {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-      b.position.set(x, y, z);
-      this.group.add(b);
-    };
+    const pale = '#c9b28f';
+    const dark = '#98805f';
+    const gilt = '#c79a4e';
+    const kit = new Kit();
     // Three broad steps up to a colonnade, a heavy entablature, a dark doorway and a dome behind.
-    for (let k = 0; k < 3; k++) box(118 - k * 10, 2.5, 30 - k * 6, 0, 1.25 + k * 2.5, -25 - k * 3);
-    const column = new THREE.CylinderGeometry(1.9, 2.3, 26, 10);
+    for (let k = 0; k < 3; k++) {
+      kit.add(box(118 - k * 10, 2.5, 30 - k * 6), pale, { at: [0, 1.25 + k * 2.5, -25 - k * 3], shade: [0.65, 1.04] });
+      kit.add(box(118.8 - k * 10, 0.5, 30.8 - k * 6), dark, { at: [0, 2.4 + k * 2.5, -25 - k * 3] });
+    }
     // A wider bay in the middle, so the columns frame the door instead of standing in it.
     for (const x of [-45, -33, -21, -11, 11, 21, 33, 45]) {
-      const c = new THREE.Mesh(column, stone);
-      c.position.set(x, PULPIT.y + 13, -34);
-      this.group.add(c);
+      const shaft = new THREE.CylinderGeometry(1.8, 2.3, 22, 14);
+      kit.add(shaft, pale, { at: [x, PULPIT.y + 13, -34], shade: [0.72, 1.06] });
+      kit.add(batter(5.6, 5.6, 2, 4.8, 4.8), dark, { at: [x, PULPIT.y, -34] });
+      kit.add(new THREE.CylinderGeometry(3, 1.8, 2.6, 14), pale, { at: [x, PULPIT.y + 25, -34], smooth: true, shade: [0.8, 1.1] });
+      kit.add(box(5.8, 0.9, 5.8), dark, { at: [x, PULPIT.y + 26.4, -34] });
     }
-    box(104, 6, 12, 0, PULPIT.y + 29, -34);
-    box(96, 32, 3, 0, PULPIT.y + 16, -41);
+    kit.add(box(104, 3.4, 12), pale, { at: [0, PULPIT.y + 28.4, -34], shade: [0.7, 1.05] });
+    kit.add(box(107, 1.2, 14), dark, { at: [0, PULPIT.y + 30.6, -34] });
+    kit.add(box(102, 2.4, 11), pale, { at: [0, PULPIT.y + 32.2, -34], shade: [0.85, 1.08] });
+    for (let i = 0; i < 25; i++) kit.add(box(1.6, 2, 0.6), dark, { at: [-48 + i * 4, PULPIT.y + 28.6, -27.8] });
+    kit.add(box(96, 32, 3), dark, { at: [0, PULPIT.y + 16, -41], shade: [0.5, 0.8] });
+    // Pylons at either end, and the door's frame.
+    for (const s of [-1, 1]) {
+      kit.add(batter(15, 20, 48, 11.5, 15), pale, { at: [s * 57, 0, -36], shade: [0.5, 1.05] });
+      kit.add(box(13, 1.6, 16.6), dark, { at: [s * 57, 48.6, -36] });
+      kit.add(dome(5, 18, 8), gilt, { at: [s * 57, 49.4, -36], smooth: true, shade: [0.7, 1.15] });
+      kit.add(batter(4, 3, 24, 3.2, 2.4), pale, { at: [s * 10, PULPIT.y, -39], shade: [0.6, 1.1] });
+    }
+    kit.add(box(26, 3, 3), pale, { at: [0, PULPIT.y + 22, -39], shade: [0.7, 1.1] });
+    // The dome on its drum, ribbed and gilded: a god's house, raised by the priests of a living man.
+    kit.add(new THREE.CylinderGeometry(27, 28.5, 12, 36), pale, { at: [0, PULPIT.y + 34, -62], smooth: true, shade: [0.6, 1] });
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      kit.add(batter(2, 1.6, 10, 1.6, 1.2), dark, { at: [Math.cos(a) * 28, PULPIT.y + 29, -62 + Math.sin(a) * 28], turn: [0, -a + Math.PI / 2, 0] });
+    }
+    kit.add(dome(26.4, 40, 14), gilt, { at: [0, PULPIT.y + 40, -62], smooth: true, shade: [0.62, 1.12] });
+    for (let i = 0; i < 14; i++) kit.add(new THREE.TorusGeometry(26.6, 0.6, 5, 16, Math.PI / 2), pale, { at: [0, PULPIT.y + 40, -62], turn: [0, (i / 14) * Math.PI * 2, 0], smooth: true });
+    kit.add(new THREE.CylinderGeometry(2.6, 3.4, 6, 12), pale, { at: [0, PULPIT.y + 68, -62], smooth: true });
+    kit.add(new THREE.ConeGeometry(1.4, 13, 8), gilt, { at: [0, PULPIT.y + 77, -62], smooth: true });
+    for (const x of [-14, 14]) kit.add(new THREE.CylinderGeometry(1.8, 0.8, 4.5, 12), dark, { at: [x, PULPIT.y + 2.25, PULPIT.z + 1] });
+    this.group.add(kit.mesh(stone));
     // The open door, lit within: he stands against it, so the eye finds him even with the sun behind.
-    box(16, 20, 1, 0, PULPIT.y + 10, -39.2, lit);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(16, 20, 1), lit);
+    door.position.set(0, PULPIT.y + 10, -39.2);
+    this.group.add(door);
     // A brazier either side of him on the top step.
     const flameMat = new THREE.SpriteMaterial({
       map: haloTexture(),
@@ -56,18 +86,12 @@ export class Preacher {
       depthWrite: false,
     });
     for (const x of [-14, 14]) {
-      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 0.8, 4.5, 10), stone);
-      bowl.position.set(x, PULPIT.y + 2.25, PULPIT.z + 1);
       const flame = new THREE.Sprite(flameMat);
       flame.position.set(x, PULPIT.y + 6, PULPIT.z + 1);
       flame.scale.setScalar(7);
       this.flames.push(flame);
-      this.group.add(bowl, flame);
+      this.group.add(flame);
     }
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(28, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), stone);
-    dome.position.set(0, PULPIT.y + 32, -58);
-    this.group.add(dome);
-
     // He is drawn a little larger than the crowd, so the eye finds him; the boy who leads him at his side.
     this.preacher.scale.setScalar(5.4);
     this.preacher.position.copy(PULPIT);

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
-import { breathe } from '../air';
+import { AIR_GLSL, breathe } from '../air';
 import { RIVER_POINTS, duneHeight, riverGround, type RiverCourse } from '../desert';
+import { Kit, batter, box, glow, lights } from './kit';
 import { LETO_LENGTH, LetoBody } from './leto';
+import { surface } from './surface';
 
 /**
  * The course in the piece's local frame (x along the path, -z away from it): a U opening away from
@@ -148,9 +150,6 @@ export class IdahoRiver {
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       transparent: true,
-      // No environment map to reflect, so a metallic surface would render black: keep it a lit,
-      // glossy dielectric and let the ripples catch the sun. Not too glossy: looking into the low
-      // sun, a sharp glint blooms into a glare that hides the bridge and the procession on it.
       roughness: 0.5,
       metalness: 0,
       depthWrite: false,
@@ -162,15 +161,41 @@ export class IdahoRiver {
         .replace('#include <common>', '#include <common>\nvarying vec2 vRipple;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRipple = (modelMatrix * vec4(position, 1.0)).xz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vRipple;\nuniform float uTime;')
+        .replace('#include <common>', `#include <common>\nvarying vec2 vRipple;\nuniform float uTime;\n${AIR_GLSL}`)
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          // Threads of silt and foam drawn out along the current.
+          vec2 wp = vRipple * 0.08;
+          float silt = air_n2(wp * vec2(1.0, 0.4) + uTime * 0.04) * 0.6 + air_n2(wp * 3.1 - uTime * 0.07) * 0.4;
+          diffuseColor.rgb *= 0.62 + 0.5 * silt;`,
+        )
         .replace(
           '#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
-          // Small moving ripples, so the low sun glints across the current.
-          normal = normalize(normal + vec3(
-            sin(vRipple.x * 0.35 + uTime * 1.4) * 0.07 + sin(vRipple.y * 0.9 - uTime * 2.1) * 0.03,
-            0.0,
-            cos(vRipple.y * 0.31 - uTime * 1.1) * 0.07));`,
+          // Small moving ripples, in two trains, finer than the river's own bends.
+          vec2 rp = vRipple * 0.55;
+          float e = 0.12;
+          // Far off they are too fine to see one by one, and the water lies smooth.
+          float calm = 1.0 - smoothstep(0.12, 0.9, length(fwidth(vRipple)));
+          #define swell(p) (air_n2((p) + uTime * vec2(0.5, 0.35)) + 0.55 * air_n2((p) * 2.3 - uTime * vec2(0.45, 0.8)))
+          float h0 = swell(rp);
+          vec3 lap = vec3(h0 - swell(rp + vec2(e, 0.0)), 0.0, h0 - swell(rp + vec2(0.0, e))) / e;
+          normal = normalize(normal + (viewMatrix * vec4(lap * (0.02 + 0.13 * calm), 0.0)).xyz);`,
+        )
+        .replace(
+          '#include <lights_fragment_end>',
+          `#include <lights_fragment_end>
+          // The sky lying in the water, more of it the lower one looks; and the sun as a broken
+          // path of glints rather than one white glare over the bridge and all that crosses it.
+          vec3 glass = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
+          float facing = max(dot(normal, geometryViewDir), 0.0);
+          float lie = 0.04 + 0.42 * pow(1.0 - facing, 4.0);
+          reflectedLight.directSpecular *= 0.06;
+          reflectedLight.directDiffuse *= 1.0 - lie;
+          reflectedLight.indirectDiffuse *= 1.0 - lie;
+          reflectedLight.indirectSpecular += min(skyAt(normalize(vec3(glass.x, abs(glass.y), glass.z))), vec3(1.1)) * lie;
+          reflectedLight.indirectSpecular += uSunLight * 0.16 * pow(max(dot(glass, uSunDir), 0.0), 260.0);`,
         );
     };
     this.water = new THREE.Mesh(geo, mat);
@@ -179,25 +204,58 @@ export class IdahoRiver {
 
     // The bridge across: whole until the ambush; then its middle span cut away, one slab lying in
     // the river.
-    const stone = new THREE.MeshStandardMaterial({ color: '#9a8770', roughness: 0.85, flatShading: true });
-    const box = (to: THREE.Group, w: number, h: number, d: number, x: number, y: number, z: number, rz = 0) => {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stone);
-      b.position.set(x, y, z);
-      b.rotation.z = rz;
-      to.add(b);
-    };
+    const stone = surface({ grain: 'masonry', scale: 0.9, dust: 0.3, vertexColors: true, roughness: 0.85 });
+    const pale = '#b09a7c';
+    const dark = '#86725a';
     const deckY = DECK_Y;
+    // Piers with cutwaters, and abutments on the banks, standing whether it is cut or not.
+    const piers = new Kit();
     for (const s of [-1, 1]) {
-      box(this.bridge, 6, deckY + 8, 9, s * 19, deckY / 2 - 4, 0); // pier in the water
-      box(this.bridge, 9, deckY + 10, 12, s * ABUTMENT, deckY / 2 - 5, 0); // abutment on the bank
-      box(this.cut, 38, 3, DECK_WIDTH, s * 28, deckY, 0); // deck
-      box(this.cut, 38, 2.2, 0.8, s * 28, deckY + 2.6, 4.6); // parapets
-      box(this.cut, 38, 2.2, 0.8, s * 28, deckY + 2.6, -4.6);
-      box(this.cut, 4, 3.4, 9, s * 10, deckY - 0.4, 0, s * 0.35); // broken, sagging end
-      box(this.whole, 94, 2.2, 0.8, 0, deckY + 2.6, s * 4.6); // parapets
+      piers.add(batter(7, 10.4, deckY + 8, 5.4, 9), pale, { at: [s * 19, -8, 0], shade: [0.4, 1.02] });
+      for (const z of [-1, 1]) piers.add(batter(5, 5, deckY * 0.62 + 8, 3.6, 3.6), dark, { at: [s * 19, -8, z * 5], turn: [0, Math.PI / 4, 0], shade: [0.4, 1.05] });
+      piers.add(box(8, 1.6, 11.4), dark, { at: [s * 19, deckY - 2.2, 0], shade: [0.7, 1.1] });
+      piers.add(batter(10.5, 14, deckY + 10, 9, 12.4), pale, { at: [s * ABUTMENT, -10, 0], shade: [0.4, 1.02] });
+      // A pylon either side of the road at each end, with a lamp on it.
+      for (const z of [-1, 1]) {
+        piers.add(batter(3.4, 3, deckY + 21, 2.2, 2), pale, { at: [s * (ABUTMENT + 1), -10, z * 6.3], shade: [0.5, 1.06] });
+        piers.add(box(3, 0.8, 2.8), dark, { at: [s * (ABUTMENT + 1), deckY + 11.3, z * 6.3] });
+      }
     }
-    box(this.whole, 94, 3, DECK_WIDTH, 0, deckY, 0); // deck
-    box(this.cut, 17, 2.6, DECK_WIDTH, 2, 0.2, 6, 0.42); // the cut span, fallen
+    this.bridge.add(piers.mesh(stone));
+    const lampAt = [-1, 1].flatMap((s) => [-1, 1].map((z) => new THREE.Vector3(s * (ABUTMENT + 1), deckY + 12.6, z * 6.3)));
+    this.bridge.add(lights(lampAt, new THREE.SphereGeometry(0.8, 10, 8), glow('#ffd9a0', 1.9)));
+    /** A length of deck from `x0` to `x1` with its parapets, and the arch rings that carry it. */
+    const deck = (kit: Kit, x0: number, x1: number, arches: number[]) => {
+      const w = x1 - x0;
+      const x = (x0 + x1) / 2;
+      kit.add(box(w, 3, DECK_WIDTH), pale, { at: [x, deckY, 0], shade: [0.62, 1.04] });
+      for (const z of [-1, 1]) {
+        kit.add(box(w, 1.7, 0.8), pale, { at: [x, deckY + 2.35, z * 4.6], shade: [0.8, 1.05] });
+        kit.add(box(w, 0.5, 1.2), dark, { at: [x, deckY + 3.4, z * 4.6] });
+        for (let p = x0 + 2; p < x1 - 1; p += 5) kit.add(box(0.9, 2.6, 1.2), dark, { at: [p, deckY + 2.6, z * 4.7] });
+      }
+      for (const c of arches) {
+        for (const z of [-3.6, 0, 3.6]) kit.add(new THREE.TorusGeometry(15, 1.1, 5, 16, Math.PI * 0.5).rotateZ(Math.PI * 0.25).scale(1, 0.62, 1.5), dark, { at: [c, deckY - 11, z], shade: [0.6, 1.05] });
+      }
+    };
+    const whole = new Kit();
+    deck(whole, -47, 47, [0, -34, 34]);
+    this.whole.add(whole.mesh(stone));
+    const cut = new Kit();
+    for (const s of [-1, 1]) {
+      deck(cut, s > 0 ? 9 : -47, s > 0 ? 47 : -9, [s * 34]);
+      cut.add(box(4, 3.4, 9), dark, { at: [s * 10, deckY - 0.4, 0], turn: [0, 0, s * 0.35] }); // broken, sagging end
+    }
+    cut.add(box(17, 2.6, DECK_WIDTH), pale, { at: [2, 0.2, 6], turn: [0.1, 0.2, 0.42] }); // the cut span, fallen
+    cut.add(box(6, 2, 4), dark, { at: [-9, -0.4, 9], turn: [0.4, 0.8, 0.2] });
+    this.cut.add(cut.mesh(stone));
+    // The lasgun's cut, still glowing along both broken ends.
+    const seared = glow('#ff6a2a', 1.1);
+    for (const s of [-1, 1]) {
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.5, DECK_WIDTH * 0.92), seared);
+      edge.position.set(s * 8.2, deckY - 1.2, 0);
+      this.cut.add(edge);
+    }
     this.bridge.add(this.whole, this.cut);
     this.group.add(this.bridge);
 

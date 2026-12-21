@@ -164,7 +164,7 @@ export const SET_PIECES: SetPiece[] = [
     eras: ['god-emperor'],
     moment: 0,
     // Close, a little left of the event's light, for his face to be seen.
-    along: -26,
+    along: -18,
     lateral: 76,
     footprint: [{ x: 0, z: 0, r: 40 }],
     pad: { tint: '#a98a62', amount: 0.55 },

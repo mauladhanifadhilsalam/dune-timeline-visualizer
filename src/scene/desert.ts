@@ -191,6 +191,8 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
       varying float vPadA;
       varying vec2 vXZ;
       varying float vRiver;
+      varying vec3 vBroad;
+      ${AIR_GLSL}
       float padMask(vec2 xz, vec4 p) {
         if (p.z <= 0.0) return 0.0;
         return 1.0 - smoothstep(p.z * 0.72, p.z, length(xz - p.xy));
@@ -228,7 +230,14 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
       vGreen = uGreenVis * ecoBand(uGreen, aPathT) * (1.0 - smoothstep(380.0, 720.0, aPathDist));
       vGreen *= (1.0 - desertMask(position.xz)) * (1.0 - rm * 0.85);
       vScorch = uScorchVis * ecoBand(uScorch, aPathT) * (1.0 - smoothstep(180.0, 480.0, aPathDist));
-      vXZ = position.xz;`,
+      vXZ = position.xz;
+      // What varies over tens of metres is worked out here, not at every pixel: drifts of paler
+      // sand, the patches ripples lie in, and gusts crossing the ground.
+      vec2 along = vec2(dot(vXZ, vec2(0.93, 0.36)), dot(vXZ, vec2(-0.36, 0.93)));
+      vBroad = vec3(
+        air_n2(vXZ * 0.045),
+        smoothstep(0.22, 0.75, air_n2(vXZ * 0.021 + 40.0)),
+        smoothstep(0.5, 0.86, air_n2(along * vec2(0.008, 0.011) - vec2(uAirTime * 0.12, 0.0))));`,
     );
   shader.fragmentShader = shader.fragmentShader
     .replace(
@@ -240,6 +249,7 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
       varying float vPadA;
       varying vec2 vXZ;
       varying float vRiver;
+      varying vec3 vBroad;
       ${AIR_GLSL}
       float sandHeight;
       // Wind ripples: a train of small ridges across the wind, their crests wandering and forking,
@@ -258,18 +268,19 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
       float pix = length(fwidth(vXZ));
       // Ripples are deepest on open sand, and there are none on paving, grass, glass or mud.
       float bare = (1.0 - vPadA * 0.8) * (1.0 - vGreen) * (1.0 - vScorch) * (1.0 - vRiver);
-      float ripple = ripples(vXZ, pix);
-      float drift = air_n2(vXZ * 0.045);
-      float grit = air_n2(vXZ * 3.1) * (1.0 - smoothstep(0.1, 0.45, pix));
+      // The finer the pattern, the sooner it is lost with distance; most of the ground skips it.
+      float ripple = pix < 0.7 ? ripples(vXZ, pix) : 0.0;
+      float drift = vBroad.x;
+      float grit = pix < 0.45 ? air_n2(vXZ * 3.1) * (1.0 - smoothstep(0.1, 0.45, pix)) : 0.0;
       // They come and go over the ground in patches.
-      float patchy = smoothstep(0.22, 0.75, air_n2(vXZ * 0.021 + 40.0));
+      float patchy = vBroad.y;
       sandHeight = bare * (0.25 + 0.75 * patchy) * ripple * 0.09 + grit * 0.022;
       diffuseColor.rgb *= 1.0 + bare * ((ripple - 0.4) * 0.13 * patchy * (1.0 - smoothstep(0.18, 0.7, pix)) + (drift - 0.5) * 0.22) + (grit - 0.5) * 0.12;
       // Sand streaming low over the ground on the wind: pale threads that slide along it.
       vec2 wind = vec2(0.93, 0.36);
       vec2 along = vec2(dot(vXZ, wind), dot(vXZ, vec2(-wind.y, wind.x)));
-      float gust = smoothstep(0.5, 0.86, air_n2(along * vec2(0.008, 0.011) - vec2(uAirTime * 0.12, 0.0)));
-      float thread = smoothstep(0.55, 0.92, air_n2(along * vec2(0.05, 0.42) - vec2(uAirTime * 1.5, 0.0))) * (1.0 - smoothstep(1.2, 4.0, pix));
+      float gust = vBroad.z;
+      float thread = pix > 4.0 || gust < 0.01 ? 0.0 : smoothstep(0.55, 0.92, air_n2(along * vec2(0.05, 0.42) - vec2(uAirTime * 1.5, 0.0))) * (1.0 - smoothstep(1.2, 4.0, pix));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.6, 0.36), bare * gust * thread * 0.34);
       float lumV = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
       diffuseColor.rgb = diffuseColor.rgb * (1.0 - vPadA) + vPadCol * (0.7 + 0.9 * lumV);
@@ -301,19 +312,22 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
       '#include <emissivemap_fragment>',
       /* glsl */ `#include <emissivemap_fragment>
       // Sparse embers still glowing in the fused sand.
-      float ember = 0.5 + 0.5 * sin(vXZ.x * 0.13) * sin(vXZ.y * 0.11 + sin(vXZ.x * 0.05) * 3.0);
-      totalEmissiveRadiance += vec3(1.0, 0.3, 0.06) * vScorch * pow(ember, 14.0) * 0.9;`,
+      if (vScorch > 0.002) {
+        float ember = 0.5 + 0.5 * sin(vXZ.x * 0.13) * sin(vXZ.y * 0.11 + sin(vXZ.x * 0.05) * 3.0);
+        totalEmissiveRadiance += vec3(1.0, 0.3, 0.06) * vScorch * pow(ember, 14.0) * 0.9;
+      }`,
     )
     .replace(
       '#include <lights_fragment_end>',
       /* glsl */ `#include <lights_fragment_end>
       {
         // Quartz in the sand catching the low sun, and the sky lying in fused glass.
-        vec3 glance = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
-        float grain = air_h2(floor(vXZ * 9.0));
-        float spark = step(0.996, grain) * pow(max(dot(glance, uSunDir), 0.0), 9.0) * (1.0 - smoothstep(0.05, 0.16, pix));
-        reflectedLight.indirectSpecular += uSunLight * spark * bare * 0.7;
-        reflectedLight.indirectSpecular += skyAt(glance) * vScorch * 0.22;
+        bool sparkles = pix < 0.16 && air_h2(floor(vXZ * 9.0)) > 0.996;
+        if (sparkles || vScorch > 0.002) {
+          vec3 glance = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
+          float spark = sparkles ? pow(max(dot(glance, uSunDir), 0.0), 9.0) * (1.0 - smoothstep(0.05, 0.16, pix)) : 0.0;
+          reflectedLight.indirectSpecular += uSunLight * spark * bare * 0.7 + skyAt(glance) * vScorch * 0.22;
+        }
       }`,
     );
 }
@@ -508,7 +522,8 @@ function buildSky(): THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> {
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(6000, 48, 24), mat);
   mesh.name = 'sky';
-  mesh.renderOrder = -10;
+  // Drawn once everything solid is, so none of it is worked out behind the desert.
+  mesh.renderOrder = 10;
   mesh.frustumCulled = false;
   return mesh;
 }
@@ -749,6 +764,8 @@ export interface Desert {
   setSpice: (level: number) => void;
   /** 0..1 each: how much of the green and scorched bands show, given where the camera is in time. */
   setEcologyVisibility: (green: number, scorch: number) => void;
+  /** Whether the sun casts shadows. */
+  setShadows: (on: boolean) => void;
   /** Colour the sky and the lights (the haze is the scene's fog, which the world holds). */
   setSky: (sky: SkyPalette) => void;
   /** Keep the forest out of these strips, so the scenes behind them can be seen from their events. */
@@ -839,6 +856,9 @@ export function createDesert(path: GoldenPath): Desert {
 
   return {
     group,
+    setShadows(on) {
+      sun.castShadow = on;
+    },
     tick(time, focus, eye, pixelRatio) {
       celestial.position.copy(eye);
       followShadow(sun, focus, eye);

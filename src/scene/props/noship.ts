@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { Kit, box, fin } from './kit';
+import { surface } from './surface';
 
-const hullMat = new THREE.MeshStandardMaterial({ color: '#1f2228', metalness: 0.65, roughness: 0.35 });
-const strutMat = new THREE.MeshStandardMaterial({ color: '#2b2d31', metalness: 0.5, roughness: 0.5 });
+const hullMat = surface({ grain: 'hull', scale: 2.4, vertexColors: true, metalness: 0.7, roughness: 0.3 });
 const portMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffe2b0').multiplyScalar(1.6) });
 
 /**
@@ -28,33 +29,38 @@ export class NoShip {
       [0, 96],
     ].map(([r, y]) => new THREE.Vector2(r, y));
     const hullGeo = new THREE.LatheGeometry(profile, 32).rotateZ(-Math.PI / 2).scale(1, 0.78, 1);
-    const hull = new THREE.Mesh(hullGeo, hullMat);
-    hull.position.y = 30;
-    const spine = new THREE.Mesh(new THREE.BoxGeometry(120, 5, 8), hullMat);
-    spine.position.set(-6, 53, 0);
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(26, 18, 2.5), hullMat);
-    fin.position.set(-70, 60, 0);
-    this.group.add(hull, spine, fin);
-    for (const [x, z] of [
-      [-52, -18],
-      [-52, 18],
-      [0, -24],
-      [0, 24],
-      [52, -18],
-      [52, 18],
-    ]) {
-      const strut = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.4, 16, 8), strutMat);
-      strut.position.set(x, 4, z);
-      this.group.add(strut);
+    const kit = new Kit();
+    const black = '#3a3e47';
+    const seam = '#23262c';
+    kit.add(hullGeo, black, { at: [0, 30, 0], smooth: true, shade: [0.6, 1.2] });
+    // Long blades of armour laid along it, meeting at the bow; nothing on them to catch a signal.
+    for (let i = 0; i < 9; i++) {
+      const a = -0.35 + (i / 8) * (Math.PI + 0.7);
+      const up = Math.sin(a);
+      const out = Math.cos(a);
+      kit.add(fin([[-74, 0], [34, 0], [58, -1.6], [30, 2.6], [-70, 2.6]], 1.6, 0.3), i % 2 ? black : seam, { at: [0, 30 + up * 23.6, out * 30.2], turn: [Math.PI / 2 - a, 0, 0] });
+    }
+    // The spine and its vanes, where the no-field is made.
+    kit.add(fin([[-66, 0], [52, -3], [34, 5], [-50, 7]], 7, 0.6), black, { at: [-6, 50, 0], shade: [0.7, 1.25] });
+    for (let i = 0; i < 7; i++) kit.add(fin([[4, 0], [-4, 0], [-10, 15 - i], [-7, 15.5 - i]], 1.2, 0.2), seam, { at: [-58 + i * 13, 54, 0] });
+    kit.pair(fin([[14, 0], [-14, 0], [-30, 20], [-22, 21]], 2, 0.4), black, { at: [-62, 40, 18], turn: [0.95, 0, 0] });
+    // Engines astern.
+    for (const [y, z] of [[34, 9], [34, -9], [22, 0]]) kit.add(new THREE.CylinderGeometry(6, 7, 14, 18, 1, true).rotateZ(Math.PI / 2), seam, { at: [-86, y, z], smooth: true });
+    // Struts: a leg, a brace and a broad foot at each.
+    for (const [x, z] of [[-52, 18], [0, 24], [52, 18]]) {
+      kit.pair(box(3.2, 20, 3.6), seam, { at: [x, 6, z], turn: [0.12, 0, 0] });
+      kit.pair(box(1.8, 18, 1.8), seam, { at: [x - 5, 7, z - 2], turn: [0.12, 0, -0.45] });
+      kit.pair(new THREE.CylinderGeometry(4, 5.4, 1.8, 14), seam, { at: [x, 0.4, z + 1.4] });
     }
     // A ramp let down from its flank, lit at the door.
-    const ramp = new THREE.Mesh(new THREE.BoxGeometry(12, 1.2, 34), strutMat);
-    ramp.position.set(20, 9, 40);
-    ramp.rotation.x = 0.42;
-    const door = new THREE.Mesh(new THREE.PlaneGeometry(10, 7), portMat);
-    door.position.set(20, 19, 30.5);
+    kit.add(box(12, 1.2, 34), seam, { at: [20, 9, 40], turn: [0.42, 0, 0] });
+    for (const s of [-1, 1]) kit.add(box(0.5, 1.6, 34), black, { at: [20 + s * 6, 10, 40], turn: [0.42, 0, 0] });
+    kit.add(box(13, 9.5, 3), seam, { at: [20, 19, 29], turn: [-0.25, 0, 0] });
+    this.group.add(kit.mesh(hullMat));
+    const door = new THREE.Mesh(new THREE.PlaneGeometry(9, 7), portMat);
+    door.position.set(20, 18.8, 30.7);
     door.rotation.x = -0.25;
-    this.group.add(ramp, door);
+    this.group.add(door);
     // Ports along the flanks.
     const ports = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, 1, 0.6), portMat, 36);
     const m = new THREE.Matrix4();

@@ -1,80 +1,73 @@
 import * as THREE from 'three';
-import { FOG_COLOR, SUN_DIR } from '../desert';
+import { AIR_GLSL, air } from '../air';
 import type { Particles } from './particles';
 import { Thopter } from './thopter';
 
 const vertex = /* glsl */ `
-  varying vec2 vUv;
+  varying vec3 vAt;
+  varying vec3 vRay;
   varying vec3 vNormalW;
-  varying float vDepth;
   void main() {
-    vUv = uv;
+    vAt = vec3(position.x, uv.y, position.z);
     vNormalW = normalize(mat3(modelMatrix) * normal);
-    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-    vDepth = -mvPosition.z;
-    gl_Position = projectionMatrix * mvPosition;
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vRay = wp.xyz - cameraPosition;
+    gl_Position = projectionMatrix * viewMatrix * wp;
   }
 `;
 
 const fragment = /* glsl */ `
-  uniform vec3 uHaze;
-  uniform float uTime;
+  ${AIR_GLSL}
   uniform float uSpin;
   uniform float uSeed;
   uniform float uOpacity;
-  uniform vec3 uDark;
-  uniform vec3 uLit;
-  uniform vec3 uSunDir;
-  varying vec2 vUv;
+  varying vec3 vAt;
+  varying vec3 vRay;
   varying vec3 vNormalW;
-  varying float vDepth;
 
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + uSeed) * 43758.5453); }
-  float noise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
-  }
-  float fbm(vec2 p) {
+  float billows(vec3 p) {
     float s = 0.0, a = 0.5;
-    for (int i = 0; i < 4; i++) { s += a * noise(p); p *= 2.07; a *= 0.5; }
-    return s;
+    for (int i = 0; i < 4; i++) { s += a * abs(air_n3(p) * 2.0 - 1.0); p = p * 2.07 + 7.1; a *= 0.52; }
+    return 1.0 - s;
   }
   void main() {
-    // u wraps around the storm: scrolling it is the rotation. Streaks are stretched sideways,
-    // the way wind-driven sand smears along its path; they tilt upward with height.
-    float u = vUv.x * 14.0 + uTime * uSpin;
-    float h = vUv.y;
-    float body = fbm(vec2(u, h * 3.2 - uTime * 0.04));
-    float streak = fbm(vec2(u * 3.0 + h * 4.0, h * 9.0));
-    float density = smoothstep(0.26, 0.66, body * 0.75 + streak * 0.35);
-    // A solid wall for most of its height, thinning to wisps only near the top: from the path
-    // the foot is usually hidden behind dunes or the Shield Wall, and the wall is what shows.
-    float profile = smoothstep(0.0, 0.03, h) * (1.0 - smoothstep(0.6, 1.0, h));
-    float a = clamp(density * profile * 1.6 + (1.0 - smoothstep(0.1, 0.62, h)) * 0.8, 0.0, 1.0) * uOpacity;
+    // Turned with the storm, the sand high up trailing behind the sand below it.
+    float h = vAt.y;
+    float turn = uAirTime * uSpin - h * 0.9;
+    float c = cos(turn), s = sin(turn);
+    vec2 round = mat2(c, -s, s, c) * normalize(vAt.xz);
+    vec3 p = vec3(round.x * 5.5, h * 3.4 - uAirTime * 0.05, round.y * 5.5) + uSeed;
+    float swell = air_n3(p * 0.8);
+    float b = billows(p + (swell - 0.5) * 1.3);
+    // Sand driven along the wall smears into long level streaks.
+    float streak = air_n3(vec3(round.x * 9.0, h * 46.0 + swell * 5.0, round.y * 9.0) + uSeed);
+    // Its crest is torn and uneven, and it frays where the eye looks along the wall, not into it.
+    float top = h + (b - 0.62) * 0.34 + (air_n3(p * 0.35 + 9.0) - 0.5) * 0.42;
+    vec3 ray = normalize(vRay);
+    float face = abs(dot(normalize(vNormalW), normalize(vec3(ray.x, 0.0, ray.z))));
+    float a = (1.0 - smoothstep(0.6, 0.86, top)) * smoothstep(0.0, 0.62, face + (b - 0.72) * 0.9) * uOpacity;
     if (a < 0.01) discard;
-    // Light the face the camera sees: through the near wall, the far wall shows its inside,
-    // which faces away from a sun behind the storm and so must be dark too.
-    vec3 n = normalize(vNormalW) * (gl_FrontFacing ? 1.0 : -1.0);
-    float lit = 0.3 + 0.7 * max(dot(n, uSunDir), 0.0);
-    vec3 col = mix(uDark, uLit, lit * (0.6 + 0.4 * density));
-    // The scene's ground fog would wash a storm this far off to nothing; a storm is its own
-    // weather, so it takes only a light haze with distance.
-    col = mix(col, uHaze, 0.3 * (1.0 - exp(-vDepth * 0.0012)));
+    float sun = max(dot(ray, uSunDir), 0.0);
+    // Dark in the folds and at the foot, tawny on the swells, its thin crest lit from behind.
+    vec3 col = mix(vec3(0.035, 0.015, 0.011), vec3(0.3, 0.125, 0.062), smoothstep(0.4, 0.95, b) * (0.3 + 0.7 * h));
+    col *= 0.78 + 0.44 * streak;
+    col += uSkyGlow * (0.13 * pow(sun, 6.0) * smoothstep(0.55, 0.95, b) * h + 0.5 * pow(sun, 80.0));
+    col += uSkyHorizon * 0.22 * smoothstep(0.45, 0.8, top) * a;
+    // Its own weather: it takes only a light haze with distance, more of it at the foot.
+    col = mix(col, hazeAt(ray), 0.2 * (1.0 - h * 0.75));
     gl_FragColor = vec4(col, a);
   }
 `;
 
 /**
  * A Coriolis storm: Arrakis's great sandstorms, which Herbert has scouring flesh off bone at
- * hundreds of kilometres an hour. Three nested shells of sand turn at different speeds; an
+ * hundreds of kilometres an hour. Two nested shells of sand turn at different speeds; an
  * ornithopter flies into the wall on a loop, as Paul and Jessica escape the Harkonnens by flying
  * into the storm. Local frame as other pieces; the storm is centred on the origin.
  */
 export class CoriolisStorm {
   readonly group = new THREE.Group();
   static readonly RADIUS = 320;
-  private readonly materials: THREE.ShaderMaterial[] = [];
   private readonly thopter = new Thopter();
   private readonly tmp = new THREE.Vector3();
   private readonly dir = new THREE.Vector3();
@@ -83,31 +76,28 @@ export class CoriolisStorm {
   constructor() {
     const shells: [number, number, number][] = [
       // radius, height, spin
-      [CoriolisStorm.RADIUS, 420, 0.05],
-      [CoriolisStorm.RADIUS + 26, 470, 0.032],
-      [CoriolisStorm.RADIUS + 54, 520, 0.021],
+      [CoriolisStorm.RADIUS, 400, 0.05],
+      [CoriolisStorm.RADIUS + 40, 330, 0.032],
     ];
     shells.forEach(([r, h, spin], i) => {
       const mat = new THREE.ShaderMaterial({
-        uniforms: {
-          uTime: { value: 0 },
-          uSpin: { value: spin },
-          uSeed: { value: i * 17.3 },
-          uOpacity: { value: 1 - i * 0.15 },
-          uDark: { value: new THREE.Color('#3b2118') },
-          uLit: { value: new THREE.Color('#b8703c') },
-          uSunDir: { value: SUN_DIR.clone() },
-          uHaze: { value: FOG_COLOR.clone() },
-        },
+        uniforms: { ...air, uSpin: { value: spin }, uSeed: { value: i * 17.3 }, uOpacity: { value: i ? 0.72 : 1 } },
         vertexShader: vertex,
         fragmentShader: fragment,
         transparent: true,
         depthWrite: false,
-        side: THREE.DoubleSide,
       });
-      this.materials.push(mat);
-      // Slightly narrower at the top, so the wall leans back from its own foot.
-      const geo = new THREE.CylinderGeometry(r * 0.86, r, h, 72, 8, true).translate(0, h / 2 - 12, 0);
+      // Bulging, and wider at the top, so the wall leans out over whoever stands before it.
+      const geo = new THREE.CylinderGeometry(r, r, h, 96, 14, true).translate(0, h / 2 - 12, 0);
+      const p = geo.attributes.position as THREE.BufferAttribute;
+      for (let k = 0; k < p.count; k++) {
+        const y = (p.getY(k) + 12) / h;
+        const a = Math.atan2(p.getZ(k), p.getX(k)) + i * 1.9;
+        const bulge = Math.sin(a * 3 + y * 5) * 0.045 + Math.sin(a * 7 - y * 9) * 0.03 + Math.sin(a * 13 + y * 17) * 0.016;
+        const out = 0.97 + 0.16 * y * y + bulge * (0.35 + y);
+        p.setXYZ(k, p.getX(k) * out, p.getY(k) * (1 + (Math.sin(a * 2 + 1) * 0.1 + Math.sin(a * 5) * 0.06) * y), p.getZ(k) * out);
+      }
+      geo.computeVertexNormals();
       const mesh = new THREE.Mesh(geo, mat);
       mesh.renderOrder = 2 + i;
       this.group.add(mesh);
@@ -119,7 +109,6 @@ export class CoriolisStorm {
 
   update(time: number, dt: number, dust: Particles): void {
     if (!this.group.visible) return;
-    for (const m of this.materials) m.uniforms.uTime.value = time;
 
     // The ornithopter: from the open desert nearer the path, low and fast, straight into the wall.
     const CYCLE = 13;

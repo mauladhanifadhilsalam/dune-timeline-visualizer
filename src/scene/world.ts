@@ -67,6 +67,7 @@ export class World {
   /** How fast the eye is being flown, in units a second; zero when no flight is moving it. */
   readonly velocity = new THREE.Vector3();
   private readonly eyeBefore = new THREE.Vector3();
+  private resolution = 1;
   private readonly viewOffset = new THREE.Vector2();
   private readonly viewOffsetTarget = new THREE.Vector2();
   width = 1;
@@ -126,13 +127,19 @@ export class World {
     return this.renderer.getPixelRatio();
   }
 
+  /** Draw at a share of the screen's resolution, on a machine that cannot keep up at all of it. */
+  setResolution(share: number): void {
+    this.resolution = share;
+    this.resize();
+  }
+
   resize(): void {
     const w = Math.max(this.container.clientWidth, 1);
     const h = Math.max(this.container.clientHeight, 1);
     this.width = w;
     this.height = h;
     // Bloom is fill-rate heavy; cap the ratio on small/high-density screens.
-    const pr = Math.min(window.devicePixelRatio || 1, w < 800 ? 1.5 : 2);
+    const pr = Math.min(window.devicePixelRatio || 1, w < 800 ? 1.5 : 2) * this.resolution;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h);
     this.composer.setPixelRatio(pr);

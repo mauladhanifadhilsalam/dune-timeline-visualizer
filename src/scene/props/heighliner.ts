@@ -162,7 +162,7 @@ export class Heighliner {
     (['lion', 'hawk', 'brute'] as const).forEach((style, rank) => {
       const model = shipModel(style);
       const [z, y] = RANKS[rank];
-      const bodies = new THREE.InstancedMesh(model.hull, hullMetal, CRADLES);
+      const bodies = new THREE.InstancedMesh(model.far, hullMetal, CRADLES);
       const ports = new THREE.InstancedMesh(model.lamps, shipLamps(style), CRADLES);
       for (let i = 0; i < CRADLES; i++) {
         this.m.compose(this.v.set(this.cradleX(i), y, z), this.q.identity(), this.s.setScalar(0.4));
@@ -184,7 +184,12 @@ export class Heighliner {
     this.ship.add(lights(lamps, box(1.3, 1.3, 1.3), glow('#ffd59a', 2.1, false)));
 
     // Lighters, going to and fro between the hold and the world below.
-    this.lighters = new THREE.InstancedMesh(shipModel('hauler').hull, hullMetal, LIGHTERS);
+    // Specks beside it: a blunt hull, two pods and a fin say enough.
+    const lighter = new Kit();
+    lighter.add(loft([{ x: -14, w: 3.4, up: 3, down: 3, square: 3 }, { x: 4, w: 4.6, up: 4, down: 3.6, square: 3 }, { x: 15, w: 1.6, up: 1, down: 1.6, y: -1 }], 8), '#a89c8a', { shade: [0.6, 1.1] });
+    lighter.pair(box(15, 3.6, 3.6), '#6f675c', { at: [-5, -0.6, 6] });
+    lighter.add(fin([[-13, 3], [-5, 3], [-12, 9], [-15, 9]], 0.8), '#6f675c');
+    this.lighters = new THREE.InstancedMesh(lighter.build(), hullMetal, LIGHTERS);
     this.wakes = new THREE.InstancedMesh(new THREE.SphereGeometry(0.75, 6, 5), glow('#bcd8ff', 2.2, false), LIGHTERS);
     this.lighters.frustumCulled = false;
     this.wakes.frustumCulled = false;
@@ -221,7 +226,7 @@ export class Heighliner {
       const p = at(k, this.v);
       const n = at((k + 0.004) % 1, this.s);
       this.q.setFromAxisAngle(this.up, Math.atan2(-(n.z - p.z), n.x - p.x));
-      this.lighters.setMatrixAt(i, this.m.compose(p, this.q, this.s.setScalar(0.15)));
+      this.lighters.setMatrixAt(i, this.m.compose(p, this.q, this.s.setScalar(0.16)));
       this.wakes.setMatrixAt(i, this.m.makeTranslation(p.x, p.y, p.z));
     }
     this.lighters.instanceMatrix.needsUpdate = true;
@@ -232,7 +237,7 @@ export class Heighliner {
 /** A sphere of spice gas: orange, thick, brighter toward its middle, drifting. */
 function gasChamber(at: THREE.Vector3, r: number): THREE.Mesh {
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uAirTime: air.uAirTime },
+    uniforms: { ...air },
     vertexShader: /* glsl */ `
       varying vec3 vN;
       varying vec3 vV;
@@ -341,7 +346,7 @@ export function buildImperialCamp(): THREE.Group {
 
   // Frigates in a ring, noses out, on their legs.
   const model = shipModel('lion');
-  const hulls = new THREE.InstancedMesh(model.hull, hullMetal, CAMP_RING.frigates);
+  const hulls = new THREE.InstancedMesh(model.far, hullMetal, CAMP_RING.frigates);
   const ports = new THREE.InstancedMesh(model.lamps, shipLamps('lion'), CAMP_RING.frigates);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();

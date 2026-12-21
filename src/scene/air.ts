@@ -1,8 +1,32 @@
 import * as THREE from 'three';
+import { rng } from './noise';
 import { SKIES, type SkyPalette } from './skies';
 
 /** Low dusk sun. Arrakis orbits Canopus; this is it, setting. */
 export const SUN_DIR = new THREE.Vector3(-0.55, 0.16, -0.82).normalize();
+
+/**
+ * Random numbers for the shaders' noise, looked up rather than worked out: the ground, the sky and
+ * every surface are drawn with it, many times a pixel, and a look-up costs a fraction of the sum.
+ * Green is red again from (37, 17) further on, so one look at (x, y) moved on by z times that gives
+ * the numbers for two neighbouring layers of a third dimension.
+ */
+function noiseTable(): THREE.DataTexture {
+  const N = 256;
+  const rand = rng(10191);
+  const red = Uint8Array.from({ length: N * N }, () => rand() * 256);
+  const data = new Uint8Array(N * N * 2);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const i = y * N + x;
+      data[i * 2] = red[i];
+      data[i * 2 + 1] = red[((y + 17) % N) * N + ((x + 37) % N)];
+    }
+  }
+  const t = new THREE.DataTexture(data, N, N, THREE.RGFormat, THREE.UnsignedByteType);
+  t.needsUpdate = true;
+  return t;
+}
 
 /**
  * The air everything stands in, as uniforms every shader shares: the sky's own colours, so that the
@@ -19,6 +43,7 @@ export const air = {
   uSunLight: { value: SKIES.dusk.sun.clone() },
   uSunDir: { value: SUN_DIR.clone() },
   uAirTime: { value: 0 },
+  uNoise: { value: noiseTable() },
 };
 
 /** Colour the air for a stretch of the story. */
@@ -47,6 +72,7 @@ export const AIR_GLSL = /* glsl */ `
   uniform vec3 uSunLight;
   uniform vec3 uSunDir;
   uniform float uAirTime;
+  uniform highp sampler2D uNoise;
   // How far toward the sun a direction looks, as warmth in the dust along it.
   float sunward(vec3 d) { return pow(max(dot(d, uSunDir), 0.0), 6.0); }
   // Along the ground the sky's horizon and the haze meet, so the desert has no hard edge.
@@ -70,22 +96,19 @@ export const AIR_GLSL = /* glsl */ `
     return fract((q.x + q.y) * q.z);
   }
   float air_n2(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
+    vec2 f = fract(p);
+    ivec2 i = ivec2(floor(p));
     f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(air_h2(i), air_h2(i + vec2(1, 0)), f.x), mix(air_h2(i + vec2(0, 1)), air_h2(i + vec2(1, 1)), f.x), f.y);
-  }
-  float air_h3(vec3 p) {
-    p = fract(p * 0.1031);
-    p += dot(p, p.zyx + 31.32);
-    return fract((p.x + p.y) * p.z);
+    #define AIR_AT(x, y) texelFetch(uNoise, (i + ivec2(x, y)) & 255, 0)
+    return mix(mix(AIR_AT(0, 0).r, AIR_AT(1, 0).r, f.x), mix(AIR_AT(0, 1).r, AIR_AT(1, 1).r, f.x), f.y);
   }
   float air_n3(vec3 p) {
-    vec3 i = floor(p), f = fract(p);
+    vec3 f = fract(p);
+    ivec3 c = ivec3(floor(p));
+    ivec2 i = c.xy + c.z * ivec2(37, 17);
     f = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(mix(air_h3(i), air_h3(i + vec3(1, 0, 0)), f.x), mix(air_h3(i + vec3(0, 1, 0)), air_h3(i + vec3(1, 1, 0)), f.x), f.y),
-      mix(mix(air_h3(i + vec3(0, 0, 1)), air_h3(i + vec3(1, 0, 1)), f.x), mix(air_h3(i + vec3(0, 1, 1)), air_h3(i + vec3(1, 1, 1)), f.x), f.y),
-      f.z);
+    vec2 layers = mix(mix(AIR_AT(0, 0).rg, AIR_AT(1, 0).rg, f.x), mix(AIR_AT(0, 1).rg, AIR_AT(1, 1).rg, f.x), f.y);
+    return mix(layers.x, layers.y, f.z);
   }
   #endif
 `;

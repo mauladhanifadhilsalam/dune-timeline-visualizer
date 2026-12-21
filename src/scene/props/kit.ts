@@ -67,6 +67,21 @@ export class Kit {
     return this.parts.length === 0;
   }
 
+  /**
+   * The model as it looks from far off: only the parts at least `least` across both ways, without
+   * its rails, rods and rivets. Leaves the parts for `build`.
+   */
+  far(least: number): THREE.BufferGeometry {
+    const size = new THREE.Vector3();
+    return mergeGeometries(
+      this.parts.filter((p) => {
+        p.computeBoundingBox();
+        const [, second] = p.boundingBox!.getSize(size).toArray().sort((a, b) => b - a);
+        return second >= least;
+      }),
+    );
+  }
+
   build(): THREE.BufferGeometry {
     const g = mergeGeometries(this.parts);
     for (const p of this.parts) p.dispose();
