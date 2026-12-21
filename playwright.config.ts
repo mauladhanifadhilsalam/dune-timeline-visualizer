@@ -18,7 +18,9 @@ export default defineConfig({
   testDir: 'e2e',
   // Software WebGL: one browser at a time keeps each test's frame budget predictable.
   workers: 1,
-  timeout: 180_000,
+  // Only to catch a test that hangs. Thirty seconds of story is three hundred frames drawn in
+  // software, and CI machines differ in speed by half as much again and more.
+  timeout: 300_000,
   expect: { timeout: 20_000 },
   retries: 0,
   reporter: [['list'], ['html', { open: 'never' }]],
