@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { breathe } from '../air';
 import { RIVER_POINTS, duneHeight, riverGround, type RiverCourse } from '../desert';
-import { LETO_BODY, LETO_FLATTEN, buildLetoBody } from './leto';
+import { LETO_LENGTH, LetoBody } from './leto';
 
 /**
  * The course in the piece's local frame (x along the path, -z away from it): a U opening away from
@@ -96,7 +97,7 @@ export class IdahoRiver {
   private readonly whole = new THREE.Group();
   private readonly cut = new THREE.Group();
   private broken = true;
-  private readonly body: THREE.InstancedMesh;
+  private readonly body = new LetoBody();
   private readonly trout: THREE.InstancedMesh;
   private readonly troutSeed: { angle: number; reach: number; offset: number; size: number }[] = [];
   private readonly flow = RIVER_ROAD.flow;
@@ -155,6 +156,7 @@ export class IdahoRiver {
       depthWrite: false,
     });
     mat.onBeforeCompile = (shader) => {
+      breathe(shader);
       shader.uniforms.uTime = this.waterTime;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec2 vRipple;')
@@ -200,8 +202,7 @@ export class IdahoRiver {
     this.group.add(this.bridge);
 
     // Leto II's body in the water below the bridge, the same body that rode the Royal Cart over it.
-    this.body = buildLetoBody();
-    this.group.add(this.body);
+    this.group.add(this.body.group);
 
     // Sandtrout leaving the body.
     this.trout = new THREE.InstancedMesh(
@@ -352,15 +353,13 @@ export class IdahoRiver {
     // His body from just below the bridge, face first, carried downstream: riding high in the
     // current so it reads from the path, the tail sinking and swung a little by the water.
     this.q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), this.flow);
-    LETO_BODY.forEach(({ along, r, len }, i) => {
-      const a = this.v.copy(this.bridgeAt).addScaledVector(this.flow, 10 + along);
+    this.body.lay(({ along, r }, i, at, way) => {
+      at.copy(this.bridgeAt).addScaledVector(this.flow, 10 + LETO_LENGTH - along);
       // Swung by the water in proportion to his girth, and sinking toward the tail.
-      a.x += Math.sin(i * 0.5) * r * 0.45;
-      a.y = this.levelLocal - r * 0.05 - i * r * 0.03;
-      this.m.compose(a, this.q, new THREE.Vector3(r, r * LETO_FLATTEN, len));
-      this.body.setMatrixAt(i, this.m);
+      at.x += Math.sin(i * 0.33) * r * 0.45;
+      at.y = this.levelLocal + r * 0.12 - i * r * 0.03;
+      way.copy(this.q);
     });
-    this.body.instanceMatrix.needsUpdate = true;
   }
 
   /** Before Leto II's death the bridge stands whole and the river is empty; after, it is cut. */
@@ -368,7 +367,7 @@ export class IdahoRiver {
     this.broken = broken;
     this.whole.visible = !broken;
     this.cut.visible = broken;
-    this.body.visible = broken;
+    this.body.group.visible = broken;
     this.trout.visible = broken;
   }
 

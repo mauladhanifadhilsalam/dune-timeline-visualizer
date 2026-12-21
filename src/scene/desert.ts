@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { AIR_GLSL, SUN_DIR, air, breathe, setAir } from './air';
 import { fbm, rng } from './noise';
 import { GoldenPath, PATH_HALF_X, pathZ } from './path';
 import { SKIES, type SkyPalette } from './skies';
 
-/** Low dusk sun. Arrakis orbits Canopus; this is it, setting. */
-export const SUN_DIR = new THREE.Vector3(-0.55, 0.16, -0.82).normalize();
+export { SUN_DIR };
 /** The dusk haze, as the scene starts; the light of each stretch of the story tints it (skies.ts). */
 export const FOG_COLOR = SKIES.dusk.fog.clone();
 
@@ -174,6 +174,7 @@ const ECO_COMMON = /* glsl */ `
 `;
 
 function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
+  breathe(shader);
   Object.assign(shader.uniforms, eco);
   shader.vertexShader = shader.vertexShader
     .replace(
@@ -238,11 +239,38 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
       varying vec3 vPadCol;
       varying float vPadA;
       varying vec2 vXZ;
-      varying float vRiver;`,
+      varying float vRiver;
+      ${AIR_GLSL}
+      float sandHeight;
+      // Wind ripples: a train of small ridges across the wind, their crests wandering and forking,
+      // steeper on the lee side. Fades out where they would be finer than a pixel.
+      float ripples(vec2 p, float pix) {
+        float wander = air_n2(p * 0.05) * 15.0 + air_n2(p * 0.27) * 3.4;
+        float c = dot(p, vec2(0.55, 0.84)) * 4.4 + wander + air_n2(p * vec2(0.9, 0.5)) * 1.6;
+        float ridge = fract(c / 6.2831853);
+        ridge = smoothstep(0.0, 0.72, ridge) * (1.0 - smoothstep(0.72, 1.0, ridge));
+        return ridge * (1.0 - smoothstep(0.18, 0.7, pix));
+      }`,
     )
     .replace(
       '#include <color_fragment>',
       /* glsl */ `#include <color_fragment>
+      float pix = length(fwidth(vXZ));
+      // Ripples are deepest on open sand, and there are none on paving, grass, glass or mud.
+      float bare = (1.0 - vPadA * 0.8) * (1.0 - vGreen) * (1.0 - vScorch) * (1.0 - vRiver);
+      float ripple = ripples(vXZ, pix);
+      float drift = air_n2(vXZ * 0.045);
+      float grit = air_n2(vXZ * 3.1) * (1.0 - smoothstep(0.1, 0.45, pix));
+      // They come and go over the ground in patches.
+      float patchy = smoothstep(0.22, 0.75, air_n2(vXZ * 0.021 + 40.0));
+      sandHeight = bare * (0.25 + 0.75 * patchy) * ripple * 0.09 + grit * 0.022;
+      diffuseColor.rgb *= 1.0 + bare * ((ripple - 0.4) * 0.13 * patchy * (1.0 - smoothstep(0.18, 0.7, pix)) + (drift - 0.5) * 0.22) + (grit - 0.5) * 0.12;
+      // Sand streaming low over the ground on the wind: pale threads that slide along it.
+      vec2 wind = vec2(0.93, 0.36);
+      vec2 along = vec2(dot(vXZ, wind), dot(vXZ, vec2(-wind.y, wind.x)));
+      float gust = smoothstep(0.5, 0.86, air_n2(along * vec2(0.008, 0.011) - vec2(uAirTime * 0.12, 0.0)));
+      float thread = smoothstep(0.55, 0.92, air_n2(along * vec2(0.05, 0.42) - vec2(uAirTime * 1.5, 0.0))) * (1.0 - smoothstep(1.2, 4.0, pix));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.6, 0.36), bare * gust * thread * 0.34);
       float lumV = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
       diffuseColor.rgb = diffuseColor.rgb * (1.0 - vPadA) + vPadCol * (0.7 + 0.9 * lumV);
       vec3 grass = mix(vec3(0.09, 0.2, 0.05), vec3(0.26, 0.38, 0.1), smoothstep(0.08, 0.3, lumV));
@@ -257,11 +285,36 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
       roughnessFactor = mix(roughnessFactor, 0.32, vScorch);`,
     )
     .replace(
+      '#include <normal_fragment_maps>',
+      /* glsl */ `#include <normal_fragment_maps>
+      {
+        vec3 sx = dFdx(-vViewPosition);
+        vec3 sy = dFdy(-vViewPosition);
+        vec3 r1 = cross(sy, normal);
+        vec3 r2 = cross(normal, sx);
+        float det = dot(sx, r1);
+        vec3 slope = sign(det) * (dFdx(sandHeight) * r1 + dFdy(sandHeight) * r2);
+        normal = normalize(abs(det) * normal - slope);
+      }`,
+    )
+    .replace(
       '#include <emissivemap_fragment>',
       /* glsl */ `#include <emissivemap_fragment>
       // Sparse embers still glowing in the fused sand.
       float ember = 0.5 + 0.5 * sin(vXZ.x * 0.13) * sin(vXZ.y * 0.11 + sin(vXZ.x * 0.05) * 3.0);
       totalEmissiveRadiance += vec3(1.0, 0.3, 0.06) * vScorch * pow(ember, 14.0) * 0.9;`,
+    )
+    .replace(
+      '#include <lights_fragment_end>',
+      /* glsl */ `#include <lights_fragment_end>
+      {
+        // Quartz in the sand catching the low sun, and the sky lying in fused glass.
+        vec3 glance = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
+        float grain = air_h2(floor(vXZ * 9.0));
+        float spark = step(0.996, grain) * pow(max(dot(glance, uSunDir), 0.0), 9.0) * (1.0 - smoothstep(0.05, 0.16, pix));
+        reflectedLight.indirectSpecular += uSunLight * spark * bare * 0.7;
+        reflectedLight.indirectSpecular += skyAt(glance) * vScorch * 0.22;
+      }`,
     );
 }
 
@@ -311,6 +364,7 @@ function buildTerrain(path: GoldenPath): THREE.Mesh {
   });
   mat.onBeforeCompile = terrainShader;
   const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
   mesh.name = 'desert';
   return mesh;
 }
@@ -365,6 +419,7 @@ function buildTrees(path: GoldenPath): THREE.InstancedMesh {
   mesh.geometry.setAttribute('aPathDist', new THREE.InstancedBufferAttribute(aD, 1));
   mesh.geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(aSeed, 1));
   mat.onBeforeCompile = (shader) => {
+    breathe(shader);
     Object.assign(shader.uniforms, eco);
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -410,46 +465,44 @@ const skyVertex = /* glsl */ `
 `;
 
 const skyFragment = /* glsl */ `
-  uniform vec3 uSunDir;
-  uniform vec3 uZenith;
-  uniform vec3 uMid;
-  uniform vec3 uHorizon;
-  uniform vec3 uSunGlow;
-  uniform vec3 uBelow;
+  ${AIR_GLSL}
   varying vec3 vDir;
+  float wisps(vec3 p) { return air_n3(p) * 0.55 + air_n3(p * 2.1) * 0.3 + air_n3(p * 4.3) * 0.15; }
   void main() {
     vec3 d = normalize(vDir);
     float y = d.y;
     float sunAmt = max(dot(d, uSunDir), 0.0);
-    vec3 col;
-    if (y >= 0.0) {
-      col = mix(uHorizon, uMid, smoothstep(0.0, 0.22, y));
-      col = mix(col, uZenith, smoothstep(0.18, 0.75, y));
-    } else {
-      col = mix(uHorizon, uBelow, smoothstep(0.0, 0.12, -y));
+    vec3 col = skyAt(d);
+    if (y > 0.0) {
+      // Long bars of dust lying in the evening air, lit from below by the sun.
+      vec3 q = vec3(d.x, y * 9.0, d.z) * 2.6 + vec3(uAirTime * 0.006, 0.0, 0.0);
+      float bar = smoothstep(0.48, 0.8, wisps(q)) * smoothstep(0.015, 0.07, y) * (1.0 - smoothstep(0.16, 0.42, y));
+      col = mix(col, uSkyHorizon * 1.05 + uSkyGlow * (0.1 + 0.75 * pow(sunAmt, 4.0)), bar * 0.5);
+      // Above them, high thin cloud drawn out by the wind.
+      vec2 hi = d.xz / (y + 0.16);
+      float cirrus = air_n2(hi * vec2(1.1, 3.4) + air_n2(hi * 1.6) * 1.8 + uAirTime * 0.004);
+      cirrus = smoothstep(0.56, 0.95, cirrus) * smoothstep(0.1, 0.26, y) * (1.0 - smoothstep(0.36, 0.66, y));
+      col += (uSkyHorizon * 0.32 + uSkyGlow * 0.2 * pow(sunAmt, 2.0)) * cirrus;
+      // The galaxy, a pale river over the night side of the sky.
+      float band = abs(dot(d, normalize(vec3(0.62, 0.36, -0.7))));
+      float river = exp(-band * band * 26.0) * smoothstep(0.16, 0.6, y);
+      float dark = smoothstep(0.38, 0.7, wisps(d * 5.0));
+      col += vec3(0.19, 0.16, 0.24) * river * (0.35 + 0.65 * dark) * 0.62;
     }
-    // Warm the horizon toward the sun, then the disc and halo.
-    col += uSunGlow * pow(sunAmt, 6.0) * 0.55 * (1.0 - smoothstep(0.0, 0.5, y));
-    col += uSunGlow * pow(sunAmt, 90.0) * 1.6;
-    col += vec3(1.0, 0.85, 0.6) * smoothstep(0.9993, 0.9997, sunAmt) * 4.0;
+    // The sun through the dust: a wide glow, a tight one, and the disc.
+    col += uSkyGlow * pow(sunAmt, 90.0) * 1.25;
+    col += uSkyGlow * pow(sunAmt, 600.0) * 1.1;
+    col += vec3(1.0, 0.85, 0.6) * smoothstep(0.99925, 0.9997, sunAmt) * 4.0;
     gl_FragColor = vec4(col, 1.0);
   }
 `;
 
 function buildSky(): THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> {
-  const dusk = SKIES.dusk;
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: {
-      uSunDir: { value: SUN_DIR.clone() },
-      uZenith: { value: dusk.zenith.clone() },
-      uMid: { value: dusk.mid.clone() },
-      uHorizon: { value: dusk.horizon.clone() },
-      uSunGlow: { value: dusk.sunGlow.clone() },
-      uBelow: { value: dusk.fog.clone() },
-    },
+    uniforms: { ...air },
     vertexShader: skyVertex,
     fragmentShader: skyFragment,
   });
@@ -702,6 +755,49 @@ export interface Desert {
   setSightlines: (lines: Sightline[]) => void;
 }
 
+/** Half the width of the ground the sun's shadows are drawn on, and how far ahead of the eye's focus it lies. */
+const SHADOW_HALF = 420;
+const SHADOW_AHEAD = 190;
+
+/**
+ * Shadows from the setting sun. It stands about nine degrees up, so they run six times as long as
+ * what casts them is high, toward the viewer, and tie each thing to the sand it stands on. Seen
+ * from the sun the ground is a thin strip, so the map is wide and shallow.
+ */
+function castFrom(sun: THREE.DirectionalLight): void {
+  sun.castShadow = true;
+  const s = sun.shadow;
+  const small = window.matchMedia('(max-width: 800px)').matches;
+  s.mapSize.set(small ? 1024 : 2048, small ? 512 : 1024);
+  s.camera.left = -SHADOW_HALF;
+  s.camera.right = SHADOW_HALF;
+  s.camera.top = 190;
+  s.camera.bottom = -130;
+  s.camera.near = 100;
+  s.camera.far = 2300;
+  s.bias = -0.0012;
+  s.normalBias = 0.9;
+  s.radius = 2.2;
+}
+
+/** Keep the shadows round what the camera is looking at, a whole texel at a time so they do not crawl. */
+function followShadow(sun: THREE.DirectionalLight, focus: THREE.Vector3, eye: THREE.Vector3): void {
+  const at = sun.target.position;
+  const ahead = shadowAhead.set(focus.x - eye.x, 0, focus.z - eye.z);
+  if (ahead.lengthSq() > 1) ahead.normalize().multiplyScalar(SHADOW_AHEAD);
+  at.set(focus.x, 0, focus.z).add(ahead);
+  // Along the light's own right-hand side, and along the ground toward it.
+  const texel = (2 * SHADOW_HALF) / sun.shadow.mapSize.x;
+  const rx = -SUN_DIR.z;
+  const rz = SUN_DIR.x;
+  const len = Math.hypot(rx, rz);
+  const across = Math.round((at.x * rx + at.z * rz) / len / texel) * texel;
+  const deep = Math.round((at.x * -rz + at.z * rx) / len / 12) * 12;
+  at.set((across * rx - deep * rz) / len, 0, (across * rz + deep * rx) / len);
+  sun.position.copy(SUN_DIR).multiplyScalar(1200).add(at);
+}
+const shadowAhead = new THREE.Vector3();
+
 export function createDesert(path: GoldenPath): Desert {
   const group = new THREE.Group();
   group.add(buildTerrain(path));
@@ -709,8 +805,7 @@ export function createDesert(path: GoldenPath): Desert {
   group.add(trees);
   // Sky, stars and moons ride with the camera so they show no parallax.
   const celestial = new THREE.Group();
-  const sky = buildSky();
-  celestial.add(sky);
+  celestial.add(buildSky());
   celestial.add(buildStars());
   celestial.add(buildMoon(new THREE.Vector3(0.5, 0.42, 0.75), 300, false, 7));
   celestial.add(buildMoon(new THREE.Vector3(0.82, 0.26, 0.5), 170, true, 11));
@@ -721,7 +816,8 @@ export function createDesert(path: GoldenPath): Desert {
   group.add(hemi);
   const sun = new THREE.DirectionalLight(dusk.sun, dusk.sunIntensity);
   sun.position.copy(SUN_DIR).multiplyScalar(1000);
-  group.add(sun);
+  group.add(sun, sun.target);
+  castFrom(sun);
   // Cool fill from the moons' side so slip faces are not black.
   const moonFill = new THREE.DirectionalLight(dusk.fill, dusk.fillIntensity);
   moonFill.position.set(0.6, 0.5, 0.7).multiplyScalar(1000);
@@ -745,6 +841,8 @@ export function createDesert(path: GoldenPath): Desert {
     group,
     tick(time, focus, eye, pixelRatio) {
       celestial.position.copy(eye);
+      followShadow(sun, focus, eye);
+      air.uAirTime.value = time;
       const dt = Math.min(time - last, 0.1);
       last = time;
       if (wind) windTime += dt;
@@ -758,6 +856,8 @@ export function createDesert(path: GoldenPath): Desert {
       spice.points.visible = spiceLevel > 0.01;
       eco.uGreenVis.value += (greenTarget - eco.uGreenVis.value) * Math.min(dt * 1.2, 1);
       eco.uScorchVis.value += (scorchTarget - eco.uScorchVis.value) * Math.min(dt * 1.2, 1);
+      // No forest to draw where every tree has shrunk to nothing.
+      trees.visible = eco.uGreenVis.value > 0.005;
     },
     setWind(on) {
       wind = on;
@@ -818,12 +918,7 @@ export function createDesert(path: GoldenPath): Desert {
       clearSightlines(trees, lines);
     },
     setSky(p) {
-      const u = sky.material.uniforms;
-      u.uZenith.value.copy(p.zenith);
-      u.uMid.value.copy(p.mid);
-      u.uHorizon.value.copy(p.horizon);
-      u.uSunGlow.value.copy(p.sunGlow);
-      u.uBelow.value.copy(p.fog);
+      setAir(p);
       hemi.color.copy(p.hemiSky);
       hemi.groundColor.copy(p.hemiGround);
       hemi.intensity = p.hemi;

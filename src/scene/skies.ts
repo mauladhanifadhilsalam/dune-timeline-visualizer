@@ -59,9 +59,9 @@ export const SKIES: Record<SkyName, SkyPalette> = {
     horizon: '#8a4d45',
     sunGlow: '#ff9a52',
     fog: '#6a3f45',
-    hemi: ['#8c7bb3', '#4a2a1c', 1.1],
+    hemi: ['#8c7bb3', '#5a3322', 0.95],
     sun: ['#ffad70', 2.6],
-    fill: ['#7f8fd6', 0.45],
+    fill: ['#9a96cf', 0.95],
   }),
   /**
    * Leto II's green Arrakis: rain and open water, so the dust is gone from the air and a damp olive
@@ -75,7 +75,7 @@ export const SKIES: Record<SkyName, SkyPalette> = {
     fog: '#4d5a45',
     hemi: ['#93a69c', '#2e3a22', 1.15],
     sun: ['#ffcb8c', 2.35],
-    fill: ['#8ea3c6', 0.5],
+    fill: ['#9fb0c0', 0.95],
   }),
   /**
    * Rakis burning under the Honored Matres' attack: smoke over the whole sky, the sun a red coal
@@ -89,7 +89,7 @@ export const SKIES: Record<SkyName, SkyPalette> = {
     fog: '#4c1e16',
     hemi: ['#8c4a38', '#4a170a', 1.0],
     sun: ['#ff7438', 2.3],
-    fill: ['#6c5272', 0.3],
+    fill: ['#94606a', 0.65],
   }),
   /**
    * Chapterhouse: the Bene Gesserit's own world, far from Arrakis, its new desert only just
@@ -103,7 +103,7 @@ export const SKIES: Record<SkyName, SkyPalette> = {
     fog: '#4a5063',
     hemi: ['#8f9dc9', '#3a3431', 1.1],
     sun: ['#ffe2c4', 2.3],
-    fill: ['#90a5e2', 0.6],
+    fill: ['#9cace0', 1.0],
   }),
 };
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rng } from '../noise';
 import { Fires, type FireSpot } from './fire';
-import { buildShip } from './fleet';
+import { buildShip } from './ships';
 import type { Particles } from './particles';
 
 const RUINS = 60;
@@ -51,7 +51,7 @@ export class RakisBurning {
 
     // Three attack ships in a vee.
     for (const offset of [new THREE.Vector3(0, 0, 0), new THREE.Vector3(-26, 4, 20), new THREE.Vector3(-26, 4, -20)]) {
-      const s = buildShip(false);
+      const s = buildShip('lance');
       s.engineMat.color.set('#ffb08a').multiplyScalar(2.2);
       this.ships.push({ group: s.group, engines: s.engines, offset });
       this.group.add(s.group);
@@ -77,7 +77,7 @@ export class RakisBurning {
       s.group.rotation.set(0, yaw, -0.3);
       for (let e = 0; e < emit; e++) {
         const p = s.engines[e % s.engines.length].getWorldPosition(this.at);
-        exhaust.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 4, -6, (Math.random() - 0.5) * 4, 0.4, 3 + Math.random() * 2);
+        exhaust.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 4, -6, (Math.random() - 0.5) * 4, 0.4, 1.1 + Math.random());
       }
     }
   }

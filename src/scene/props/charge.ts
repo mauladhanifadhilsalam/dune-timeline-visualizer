@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { SKIN, figureGeometry } from './figure';
 import type { Particles } from './particles';
-import { buildWormHead, wormBodyAssets } from './sandworm';
+import { WormHead, wormBodyAssets, wormGirth, wormHide, wormRoll } from './sandworm';
 
 const SEGMENTS = 22;
 /** Riders on each worm, standing in a file along its back. */
 const RIDERS = 5;
 const RIDER_SEGMENTS = [3, 6, 9, 12, 15];
-const SCALE = 0.85;
+const SCALE = 0.95;
 const R0 = 6.2 * SCALE;
 const SPACING = 4.6 * SCALE;
 /** Seconds from a worm setting off to reaching the camp, whatever the distance. */
@@ -33,7 +33,7 @@ interface Run {
 export class WormCharge {
   readonly group = new THREE.Group();
   private readonly body: THREE.InstancedMesh;
-  private readonly heads: THREE.Group[] = [];
+  private readonly heads: WormHead[] = [];
   private readonly riders: THREE.InstancedMesh[];
   private runs: Run[] = [];
   private readonly pts = Array.from({ length: SEGMENTS + 1 }, () => new THREE.Vector3());
@@ -57,12 +57,11 @@ export class WormCharge {
     const c = new THREE.Color();
     for (let w = 0; w < worms; w++) {
       for (let i = 0; i < SEGMENTS; i++) {
-        c.set('#b39a7c').offsetHSL(0, 0, (i % 2 ? -0.04 : 0.02) - (i / SEGMENTS) * 0.1 + w * 0.012);
-        this.body.setColorAt(w * SEGMENTS + i, c);
+        this.body.setColorAt(w * SEGMENTS + i, wormHide(c, i + w * 7, SEGMENTS + 40));
       }
-      const head = buildWormHead();
+      const head = new WormHead();
       this.heads.push(head);
-      this.group.add(head);
+      this.group.add(head.group);
     }
     const parts = figureGeometry();
     const cloth = new THREE.MeshStandardMaterial({ color: '#2e241c', roughness: 0.95 });
@@ -103,6 +102,11 @@ export class WormCharge {
     });
   }
 
+  /** Where the `w`th worm's head is now. */
+  headAt(w: number): THREE.Vector3 {
+    return this.heads[w].group.position;
+  }
+
   /** Back to before the charge: every worm under the sand at its start. */
   reset(): void {
     for (const r of this.runs) r.struck = false;
@@ -123,19 +127,20 @@ export class WormCharge {
       for (let i = 0; i <= SEGMENTS; i++) {
         const si = s - i * SPACING;
         const p = run.curve.getPointAt(THREE.MathUtils.clamp(si / run.length, 0, 1), this.pts[i]);
-        // Rises out of the sand over the first stretch and rides at the surface, half the body
-        // above it (maker hooks keep a ridden worm from diving); sinks again at the end.
+        // Rises out of the sand over the first stretch and rides at the surface, well over half the body
+        // above it, its head reared (maker hooks keep a ridden worm from diving); sinks again at the end.
         const up = THREE.MathUtils.smoothstep(si, 0, EMERGE);
-        const surface = R0 * 0.45 + Math.sin(si / 40) * 0.8;
+        const surface = R0 * (0.62 + 0.8 * Math.max(1 - i / 4, 0) ** 2) + Math.sin(si / 26) * 1.6;
         p.y = this.groundAt(p.x, p.z) + up * surface - (1 - up) * R0 * 3 - sink * R0 * 4;
       }
       for (let i = 0; i < SEGMENTS; i++) {
         const a = this.pts[i];
         const bp = this.pts[i + 1];
-        const r = R0 * (0.98 - 0.5 * Math.pow(i / SEGMENTS, 1.4));
+        const r = R0 * wormGirth(i / SEGMENTS);
         this.dummy.position.copy(a).add(bp).multiplyScalar(0.5);
         if (a.distanceToSquared(bp) > 1e-6) this.dummy.lookAt(a);
-        this.dummy.scale.set(r, r, Math.max(a.distanceTo(bp), 0.01) * 1.12);
+        this.dummy.rotateZ(wormRoll(i));
+        this.dummy.scale.set(r, r, Math.max(a.distanceTo(bp), 0.01) * 1.14);
         this.dummy.updateMatrix();
         this.body.setMatrixAt(w * SEGMENTS + i, this.dummy.matrix);
       }
@@ -145,18 +150,20 @@ export class WormCharge {
       this.dir.copy(h0).sub(h1);
       if (this.dir.lengthSq() < 1e-6) this.dir.set(0, 0, 1);
       this.dir.normalize();
-      head.position.copy(h0).addScaledVector(this.dir, 0.3 * SCALE);
-      head.lookAt(this.tmp.copy(head.position).add(this.dir));
-      head.scale.setScalar(R0 * 1.02);
+      head.group.position.copy(h0).addScaledVector(this.dir, 0.3 * R0);
+      head.group.lookAt(this.tmp.copy(head.group.position).add(this.dir));
+      head.group.scale.setScalar(R0);
+      // Lips drawn in at the charge, thrown wide as it falls on the camp.
+      head.gape(0.35 + 0.65 * THREE.MathUtils.smoothstep(s, run.strike - 70, run.strike));
 
       // The riders, standing tall on its back, facing the way it goes.
       for (let k = 0; k < this.riderCount; k++) {
         const i = RIDER_SEGMENTS[k];
         const a = this.pts[i];
         const bp = this.pts[i + 1];
-        const r = R0 * (0.98 - 0.5 * Math.pow(i / SEGMENTS, 1.4));
+        const r = R0 * wormGirth(i / SEGMENTS);
         this.dummy.position.copy(a).add(bp).multiplyScalar(0.5);
-        this.dummy.position.y += r * 0.9;
+        this.dummy.position.y += r;
         this.dummy.rotation.set(0, Math.atan2(a.x - bp.x, a.z - bp.z), 0);
         this.dummy.scale.setScalar(3.8);
         this.dummy.updateMatrix();

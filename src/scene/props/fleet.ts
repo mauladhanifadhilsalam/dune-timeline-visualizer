@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { createBanner, createBannerPole } from './banner';
+import { createBannerPole } from './banner';
+import { Kit, box, glow } from './kit';
 import type { Particles } from './particles';
+import { SHIP_STANDS, buildShip, type Ship, type ShipStyle } from './ships';
+import { surface } from './surface';
 
-const hullMat = new THREE.MeshStandardMaterial({ color: '#5a554f', metalness: 0.6, roughness: 0.45, flatShading: true });
-const darkMat = new THREE.MeshStandardMaterial({ color: '#2b2826', metalness: 0.5, roughness: 0.6 });
-const trimMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#d9b467').multiplyScalar(1.5) });
-const padLight = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd28a').multiplyScalar(2) });
+const steel = surface({ grain: 'hull', dust: 0.3, vertexColors: true, metalness: 0.45, roughness: 0.6 });
+const padLight = glow('#ffd28a', 2);
 
 /** One launch cycle, in seconds: spool up on the pad, lift, climb out of sight. */
 const CYCLE = 18;
@@ -17,61 +18,18 @@ const STAGGER = 2.6;
 /** The banners go up the poles once the first ship is down. */
 const HOIST = DESCENT + 0.5;
 
-interface Ship {
-  group: THREE.Group;
+interface Berth extends Ship {
   slot: THREE.Vector3;
   heading: number;
   /** Launching, its offset into the cycle; landing, seconds after arrival that it appears. */
   phase: number;
-  engines: THREE.Object3D[];
-  engineMat: THREE.MeshBasicMaterial;
-}
-
-/** Running lights for ships that fly no house's colours. */
-const plainTrim = new THREE.MeshBasicMaterial({ color: new THREE.Color('#cfe3ff').multiplyScalar(1.3) });
-
-export function buildShip(banner: boolean): Omit<Ship, 'slot' | 'heading' | 'phase'> {
-  const g = new THREE.Group();
-  // Nose along +X: a tapered octagonal hull, a nose cone, a raised bridge and a dorsal fin.
-  const hull = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 6.8, 34, 8).rotateZ(Math.PI / 2), hullMat);
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(5.2, 11, 8).rotateZ(-Math.PI / 2).translate(22.5, 0, 0), hullMat);
-  const bridge = new THREE.Mesh(new THREE.BoxGeometry(9, 3.2, 6).translate(9, 6, 0), darkMat);
-  const fin = new THREE.Mesh(new THREE.BoxGeometry(10, 7, 1.2).translate(-12, 8, 0), hullMat);
-  const trimL = new THREE.Mesh(new THREE.BoxGeometry(28, 0.5, 0.4).translate(1, 0.5, 6.3), banner ? trimMat : plainTrim);
-  const trimR = trimL.clone();
-  trimR.position.z = -12.6;
-  g.add(hull, nose, bridge, fin, trimL, trimR);
-
-  // Four lift engines underneath, glowing as they spool up.
-  const engineMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#a9d4ff') });
-  const engines: THREE.Object3D[] = [];
-  for (const [x, z] of [
-    [10, 4],
-    [10, -4],
-    [-10, 4],
-    [-10, -4],
-  ]) {
-    const pod = new THREE.Mesh(new THREE.CylinderGeometry(2, 2.3, 3, 10).translate(x, -6.2, z), darkMat);
-    const glow = new THREE.Mesh(new THREE.CircleGeometry(1.8, 12).rotateX(Math.PI / 2).translate(x, -7.8, z), engineMat);
-    const nozzle = new THREE.Object3D();
-    nozzle.position.set(x, -8.5, z);
-    engines.push(nozzle);
-    g.add(pod, glow, nozzle);
-  }
-
-  // A mast aft of the bridge, the banner streaming back along the hull.
-  if (!banner) return { group: g, engines, engineMat };
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.35, 13, 6).translate(-4, 12, 0), darkMat);
-  const flag = createBanner('flag', 15, 7.8);
-  flag.position.set(-4, 18, 0);
-  flag.rotation.y = Math.PI; // stream aft (-X)
-  g.add(mast, flag);
-  return { group: g, engines, engineMat };
 }
 
 export interface FleetOptions {
   /** The Atreides colours on poles round the apron and on every ship. */
   banners: boolean;
+  /** Whose ships they are, taken in turn; the Atreides' own if not said. */
+  styles?: ShipStyle[];
   /** Where the ships stand on the apron, and the banner poles round it, if not the default. */
   slots?: [number, number][];
   poles?: [number, number][];
@@ -85,6 +43,33 @@ export interface FleetOptions {
   landing?: boolean;
 }
 
+/** Two service gantries behind the apron: lattice towers with arms out over the pads. */
+function buildGantries(): THREE.Object3D[] {
+  const kit = new Kit();
+  const lamps = new THREE.InstancedMesh(new THREE.SphereGeometry(0.8, 8, 6), padLight, 6);
+  const m = new THREE.Matrix4();
+  [-60, 60].forEach((x, n) => {
+    const paint = '#6a5f55';
+    const z = -40;
+    for (const [dx, dz] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) kit.add(box(0.9, 62, 0.9), paint, { at: [x + dx, 31, z + dz], shade: [0.6, 1.05] });
+    for (let y = 4, i = 0; y < 62; y += 6.5, i++) {
+      for (const s of [-3, 3]) {
+        kit.add(box(6.6, 0.5, 0.5), paint, { at: [x, y, z + s] });
+        kit.add(box(0.5, 0.5, 6.6), paint, { at: [x + s, y, z] });
+        kit.add(box(8.8, 0.4, 0.4), paint, { at: [x, y + 3.2, z + s], turn: [0, 0, i % 2 ? 0.82 : -0.82] });
+        kit.add(box(0.4, 0.4, 8.8), paint, { at: [x + s, y + 3.2, z], turn: [i % 2 ? 0.82 : -0.82, 0, 0] });
+      }
+    }
+    // Arms, a cab, and a crane at the top.
+    for (const y of [22, 38]) kit.add(box(2.6, 2.2, 17), '#4e4740', { at: [x, y, z + 10] });
+    kit.add(box(8, 5, 8), '#4e4740', { at: [x, 48, z] });
+    kit.add(box(26, 1.6, 1.6), paint, { at: [x - Math.sign(x) * 8, 63, z] });
+    kit.add(box(1, 7, 1), paint, { at: [x, 65, z] });
+    [[x, 69, z], [x, 22, z + 19], [x, 38, z + 19]].forEach(([a, b, c], i) => lamps.setMatrixAt(n * 3 + i, m.makeTranslation(a, b, c)));
+  });
+  return [kit.mesh(steel), lamps];
+}
+
 /**
  * Ships lifting off a launch apron one after another and climbing out of sight. With `banners`,
  * Muad'Dib's Jihad leaving Arrakis: the apron and the ships fly the Atreides green and black.
@@ -94,7 +79,7 @@ export interface FleetOptions {
  */
 export class Fleet {
   readonly group = new THREE.Group();
-  private readonly ships: Ship[] = [];
+  private readonly ships: Berth[] = [];
   private readonly landing: boolean;
   /** Banners on the poles, with how high each flies when fully up. */
   private readonly flags: { flag: THREE.Object3D; top: number }[] = [];
@@ -104,7 +89,7 @@ export class Fleet {
   private clock = 0;
   private seen = false;
 
-  constructor({ banners, landing = false, slots, poles, gantries = true }: FleetOptions) {
+  constructor({ banners, styles = ['hawk'], landing = false, slots, poles, gantries = true }: FleetOptions) {
     this.landing = landing;
     // Banner poles around the apron and two service gantries.
     poles ??= [
@@ -124,12 +109,7 @@ export class Fleet {
       const flag = pole.getObjectByName('flag');
       if (flag) this.flags.push({ flag, top: flag.position.y });
     }
-    for (const x of gantries ? [-60, 60] : []) {
-      const gantry = new THREE.Mesh(new THREE.BoxGeometry(6, 64, 6).translate(x, 32, -40), darkMat);
-      const lamp = new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 6), padLight);
-      lamp.position.set(x, 65, -40);
-      this.group.add(gantry, lamp);
-    }
+    if (gantries) this.group.add(...buildGantries());
 
     slots ??= [
       [-90, -10],
@@ -140,8 +120,8 @@ export class Fleet {
     ];
     const ringGeo = new THREE.BoxGeometry(1.2, 0.4, 1.2);
     slots.forEach(([x, z], i) => {
-      const s = buildShip(banners);
-      const slot = new THREE.Vector3(x, 8.6, z);
+      const s = buildShip(styles[i % styles.length], banners);
+      const slot = new THREE.Vector3(x, SHIP_STANDS, z);
       // A ring of landing lights on each pad.
       const ring = new THREE.InstancedMesh(ringGeo, padLight, 12);
       const m = new THREE.Matrix4();
@@ -156,7 +136,7 @@ export class Fleet {
   }
 
   /** Pose a launching ship at `time`; returns its thrust and whether its engines are firing. */
-  private launch(ship: Ship, time: number): { thrust: number; firing: boolean } {
+  private launch(ship: Berth, time: number): { thrust: number; firing: boolean } {
     const u = (time + ship.phase) % CYCLE;
     const g = ship.group;
     let scale = 1;
@@ -181,7 +161,7 @@ export class Fleet {
    * Pose a landing ship: the climb run backwards, so it comes in high from the far side and
    * brakes all the way down, flaring level as it settles, then spools its engines down.
    */
-  private land(ship: Ship): { thrust: number; firing: boolean } {
+  private land(ship: Berth): { thrust: number; firing: boolean } {
     const s = this.clock - ship.phase;
     const g = ship.group;
     g.visible = s > 0;
@@ -240,7 +220,7 @@ export class Fleet {
     for (const ship of this.ships) {
       const g = ship.group;
       const { thrust, firing } = this.landing ? this.land(ship) : this.launch(ship, time);
-      ship.engineMat.color.setRGB(0.66, 0.83, 1).multiplyScalar(0.4 + 2.2 * thrust);
+      ship.burn(thrust);
 
       if (!firing || emitNow === 0) continue;
       const height = g.position.y - ship.slot.y;
@@ -255,7 +235,7 @@ export class Fleet {
           -28 - Math.random() * 18,
           (Math.random() - 0.5) * 6,
           0.45 + Math.random() * 0.35,
-          (2.5 + Math.random() * 3) * thrust,
+          (0.9 + Math.random() * 1.1) * thrust,
         );
         // Sand blasted off the apron while the ship is still low.
         if (height < 40 && e % 2 === 0) {

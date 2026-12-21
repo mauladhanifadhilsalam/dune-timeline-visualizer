@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { fbm } from '../noise';
+import { surface } from './surface';
 
 export type OutcropKind = 'mesa' | 'butte' | 'spine';
 
@@ -99,7 +100,7 @@ export function buildOutcrops(outcrops: readonly Outcrop[], groundAt: (x: number
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
+  const mesh = new THREE.Mesh(geo, surface({ grain: 'stone', scale: 2.2, dust: 0.65, vertexColors: true, roughness: 1, flatShading: true }));
   mesh.name = 'outcrops';
   return mesh;
 }

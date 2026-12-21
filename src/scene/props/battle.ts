@@ -4,6 +4,7 @@ import { haloTexture } from '../halo';
 import { RIDE, WormCharge } from './charge';
 import { CAMP_RING } from './heighliner';
 import type { Particles } from './particles';
+import { Bursts, LasFire, Rush, StormFront } from './warfare';
 import { ROCK, SCORCHED, buildPlug, buildRidge, ridgeAt, type RidgeOptions } from './ridge';
 
 /** The battle replays on this cycle (seconds), from the top each time the camera arrives. */
@@ -16,14 +17,17 @@ const CHARGE = 5;
 const RESET = 26.5;
 const WORMS = 5;
 /** Lanes through the breach, one per worm, across the gap. */
-const LANES = [-24, -12, 0, 12, 24];
+const LANES = [-27, -13.5, 0, 13.5, 27];
 /** When a lane's worm sets off, after the first: the middle leads, the flanks follow. */
-const setsOff = (lane: number) => (Math.abs(lane) / 12) * 0.9 + (lane < 0 ? 0.45 : 0);
+const setsOff = (lane: number) => (Math.abs(lane) / 13.5) * 0.9 + (lane < 0 ? 0.45 : 0);
 /**
  * Seconds from the camera's arrival until the last worm has broken into the camp, and a few
  * seconds of fighting after: how long a guided tour must stay to see the battle through.
  */
 export const BATTLE_SEEN = CHARGE + Math.max(...LANES.map(setsOff)) + RIDE + 3;
+/** Fremen on foot, coming through the breach behind the worms, and how long after them. */
+const ON_FOOT = 56;
+const FOOT_START = CHARGE + 2.5;
 const DEBRIS = 80;
 const GRAVITY = 32;
 
@@ -73,7 +77,14 @@ export class ShieldWallBreach {
   private started = false;
   private blasted = false;
   private stormDebt = 0;
-  private sparkDebt = 0;
+  private beamDebt = 0;
+  private burstDebt = 0;
+  private readonly las = new LasFire(20);
+  private readonly bursts = new Bursts(6);
+  private readonly foot = new Rush(ON_FOOT, 3.5, '#3b2c20', (x, z) => this.groundAt(x, z));
+  private readonly storm = new StormFront({ radius: 560, height: 270, arc: 1.75 });
+  private readonly from = new THREE.Vector3();
+  private readonly to = new THREE.Vector3();
   private readonly tmp = new THREE.Vector3();
   private readonly dir = new THREE.Vector3();
   private readonly m = new THREE.Matrix4();
@@ -141,7 +152,8 @@ export class ShieldWallBreach {
     this.group.add(this.flash, this.ring);
 
     this.charge = new WormCharge(WORMS, (x, z) => this.groundAt(x, z));
-    this.group.add(this.charge.group);
+    this.storm.mesh.position.z = 330;
+    this.group.add(this.charge.group, this.foot.group, this.las.mesh, this.bursts.group, this.storm.mesh);
   }
 
   /** Sand or rock, whichever is higher, at a local point, in local units. */
@@ -204,6 +216,18 @@ export class ShieldWallBreach {
         };
       }),
     );
+    // The rest come on foot behind, spreading out to the side of the camp that faces the wall.
+    this.foot.setWays((k, i) => {
+      const a = facing + (((i * 0.618) % 1) - 0.5) * 2.3;
+      const reach = 1.5 - 0.35 * Math.random();
+      return {
+        from: new THREE.Vector2((((i * 0.382) % 1) - 0.5) * ShieldWallBreach.GAP * 0.8, 24 + Math.random() * 14),
+        to: new THREE.Vector2(C.x + Math.cos(a) * CAMP_RING.x * reach, C.y + Math.sin(a) * CAMP_RING.z * reach),
+        start: k * 4.5,
+        time: 10.5 + Math.random() * 2.5,
+        beat: i * 1.9,
+      };
+    });
   }
 
   /** Back to the top: wall whole, rubble and worms gone. */
@@ -211,6 +235,8 @@ export class ShieldWallBreach {
     this.blasted = false;
     for (const ch of this.chunks) ch.state = 'hidden';
     this.charge.reset();
+    this.las.clear();
+    this.bursts.clear();
   }
 
   /**
@@ -219,7 +245,7 @@ export class ShieldWallBreach {
    * raid on Sietch Tabr, say, with the camera turned the other way), so the atomics go off in front
    * of the viewer.
    */
-  update(dt: number, dust: Particles, sparks: Particles, arrived: boolean): void {
+  update(dt: number, dust: Particles, sparks: Particles, smoke: Particles, arrived: boolean): void {
     if (!this.group.visible) {
       this.started = false;
       return;
@@ -284,20 +310,45 @@ export class ShieldWallBreach {
 
     const struck = this.charge.update(u - CHARGE, dt, reset, dust);
 
-    // Lasgun fire in the camp once the riders are in among the frigates.
-    if (this.camp && struck > 0 && u < RESET) {
-      this.sparkDebt += dt * 9 * struck;
-      while (this.sparkDebt >= 1) {
-        this.sparkDebt -= 1;
-        const a = Math.random() * Math.PI * 2;
-        const d = Math.sqrt(Math.random()) * 0.85;
-        const x = this.camp.x + Math.cos(a) * CAMP_RING.x * d;
-        const z = this.camp.y + Math.sin(a) * CAMP_RING.z * d;
-        const p = this.group.localToWorld(this.tmp.set(x, this.groundAt(x, z) + 3 + Math.random() * 8, z));
-        const b = Math.random() * Math.PI * 2;
-        const sp = 50 + Math.random() * 40;
-        sparks.emit(p.x, p.y, p.z, Math.cos(b) * sp, (Math.random() - 0.3) * 12, Math.sin(b) * sp, 0.25 + Math.random() * 0.2, 4 + Math.random() * 3);
-      }
+    this.foot.update(u - FOOT_START, reset);
+    this.storm.update(dt);
+    this.fight(u, dt, struck, dust, sparks, smoke);
+  }
+
+  /** The camp fires on what is coming at it; then the riders are in among it, and it burns. */
+  private fight(u: number, dt: number, struck: number, dust: Particles, sparks: Particles, smoke: Particles): void {
+    this.las.update(dt);
+    this.bursts.update(dt);
+    const C = this.camp;
+    if (!C || u < CHARGE + 5 || u > RESET) return;
+    const near = THREE.MathUtils.smoothstep(u, CHARGE + 5, CHARGE + 11);
+    const wall = Math.atan2(70 - C.y, -C.x);
+    this.beamDebt += dt * (4 * near + 1.8 * struck);
+    while (this.beamDebt >= 1) {
+      this.beamDebt -= 1;
+      // From between the frigates, at a worm, or at the men on foot around it.
+      const a = wall + (Math.random() - 0.5) * 2.6;
+      const x = C.x + Math.cos(a) * CAMP_RING.x * (0.75 + Math.random() * 0.3);
+      const z = C.y + Math.sin(a) * CAMP_RING.z * (0.75 + Math.random() * 0.3);
+      this.from.set(x, this.groundAt(x, z) + 2.6 + Math.random() * 3, z);
+      const maker = this.charge.headAt(Math.floor(Math.random() * WORMS));
+      const wild = Math.random() < 0.4;
+      this.to.copy(maker).add(this.dir.set((Math.random() - 0.5) * (wild ? 60 : 8), wild ? 6 + Math.random() * 10 : Math.random() * 6, (Math.random() - 0.5) * (wild ? 60 : 8)));
+      this.las.fire(this.from, this.to);
+      if (wild) continue;
+      const p = this.group.localToWorld(this.tmp.copy(this.to));
+      for (let i = 0; i < 4; i++) sparks.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 22, Math.random() * 16, (Math.random() - 0.5) * 22, 0.35 + Math.random() * 0.3, 0.7 + Math.random() * 0.7);
+    }
+    if (struck === 0) return;
+    this.burstDebt += dt * 0.42 * struck;
+    while (this.burstDebt >= 1) {
+      this.burstDebt -= 1;
+      const a = wall + (Math.random() - 0.5) * 3.4;
+      const d = 0.8 + Math.random() * 0.45;
+      const x = C.x + Math.cos(a) * CAMP_RING.x * d;
+      const z = C.y + Math.sin(a) * CAMP_RING.z * d;
+      this.to.set(x, this.groundAt(x, z) + 2 + Math.random() * 5, z);
+      this.bursts.go(this.to, this.group.localToWorld(this.tmp.copy(this.to)), 9 + Math.random() * 7, sparks, smoke, dust);
     }
   }
 

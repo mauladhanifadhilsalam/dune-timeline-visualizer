@@ -29,6 +29,7 @@ import { SHIELD_SEEN, ShieldDome } from './shield';
 import { CROSSING_SEEN, FremenBand, OpenSandCrossing } from './crossing';
 import { Sietch } from './sietch';
 import { Harvester } from './harvester';
+import { GodEmperor } from './godemperor';
 import { Heighliner, buildImperialCamp } from './heighliner';
 import { Particles } from './particles';
 import { buildCrysknife, buildWreckage } from './relics';
@@ -112,6 +113,17 @@ function samplePoints(circles: Circle[], y?: number): THREE.Vector3[] {
   );
 }
 
+/** Everything solid throws a shadow and takes one; lamps, glows, glass and heighliners in the sky do not. */
+function castShadows(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || o.userData.noShadow) return;
+    const mat = o.material as THREE.Material;
+    if (!(mat instanceof THREE.MeshStandardMaterial) || mat.transparent) return;
+    o.castShadow = true;
+    o.receiveShadow = true;
+  });
+}
+
 /**
  * Everything in the world that belongs to a moment: heighliners, Arrakeen, the Emperor's camp,
  * a harvester, worms, a crysknife, Jihad wreckage, a spice blow, storms, the Shield Wall breach,
@@ -145,7 +157,7 @@ export class WorldProps {
   private readonly sietch = new Sietch();
   private readonly pilgrims = new Pilgrims();
   private readonly noShip = new NoShip();
-  private readonly scattering = new Fleet({ banners: false });
+  private readonly scattering = new Fleet({ banners: false, styles: ['hauler', 'lion', 'hauler', 'brute', 'hauler'] });
   /** Three frigates onto Arrakeen's field, which is about 58 across, flags round its rim. */
   private readonly arrival = new Fleet({
     banners: true,
@@ -190,6 +202,7 @@ export class WorldProps {
     route: () => this.river.roadRoute(),
     heightAt: (x, z) => this.river.roadY(x, z),
   });
+  private readonly godEmperor = new GodEmperor();
   private readonly rakis = new RakisBurning();
   /** Where on the path the river's bridge is cut: halfway from the event before Leto's death. */
   private riverBreakT = Infinity;
@@ -206,9 +219,9 @@ export class WorldProps {
     gravity: -4,
     drag: 2.2,
   });
-  private readonly dust = new Particles({ capacity: 2600, color: '#c8925c', gravity: 2.2, drag: 0.55 });
+  private readonly dust = new Particles({ capacity: 2600, color: '#dcb48a', gravity: 2.2, drag: 0.55 });
   /** Smoke from fires: dark, rising (negative gravity), slow to clear. */
-  private readonly smoke = new Particles({ capacity: 1600, color: '#2e2620', gravity: -1.6, drag: 0.3 });
+  private readonly smoke = new Particles({ capacity: 1600, color: '#4a3c33', gravity: -1.6, drag: 0.3 });
   private readonly spice = new Particles({
     capacity: 2200,
     color: '#ff7426',
@@ -375,6 +388,9 @@ export class WorldProps {
           // In the river's frame (a site in it), which is laid out first.
           piece.fit = (c, q) => this.wedding.fit(c, q);
           break;
+        case 'god-emperor':
+          piece.object = this.godEmperor.group;
+          break;
         case 'rakis-burning':
           piece.object = this.rakis.group;
           break;
@@ -389,6 +405,7 @@ export class WorldProps {
     if (!blow) throw new Error('SET_PIECES needs a spice-blow');
     this.blow = blow;
 
+    castShadows(this.group);
     this.group.add(this.dust.points, this.smoke.points, this.spice.points, this.exhaust.points);
 
     // Path outline for clearance tests.
@@ -644,7 +661,10 @@ export class WorldProps {
         taken.push({ x: c.x, z: c.z, r: reach });
       }
     }
-    if (rocks.length) this.group.add(buildOutcrops(rocks, duneHeight));
+    if (!rocks.length) return;
+    const rock = buildOutcrops(rocks, duneHeight);
+    castShadows(rock);
+    this.group.add(rock);
   }
 
   /**
@@ -887,7 +907,7 @@ export class WorldProps {
     this.harvester.update(time, dt, this.dust, this.spice);
     this.fleet.update(time, dt, this.dust, this.exhaust);
     this.storm.update(time, dt, this.dust);
-    this.breach.update(dt, this.dust, this.exhaust, this.arrivedAt(this.breachPiece, focusT, settled));
+    this.breach.update(dt, this.dust, this.spice, this.smoke, this.arrivedAt(this.breachPiece, focusT, settled));
     if (this.wrapped.get(this.thumper.group)?.visible) this.thumper.update(time, this.dust);
     this.walk.update(time);
     this.river.update(time);
@@ -909,6 +929,7 @@ export class WorldProps {
     this.sietch.band.group.visible = !this.raidPiece || this.amount(this.raidPiece) < 0.5;
     this.run.update(time, dt, this.dust);
     this.wedding.update(time);
+    this.godEmperor.update(time);
     this.rakis.update(time, dt, this.smoke, this.spice, this.exhaust);
     this.river.setBroken(focusT >= this.riverBreakT);
     for (const piece of this.pieces) piece.creature?.update(dt, duneHeight, this.dust);

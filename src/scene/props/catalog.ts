@@ -38,6 +38,7 @@ export type PieceKind =
   | 'sietch-raid'
   | 'sandtrout-run'
   | 'wedding'
+  | 'god-emperor'
   | 'rakis-burning'
   | 'harvester-rescue'
   | 'banquet'
@@ -156,6 +157,19 @@ export const SET_PIECES: SetPiece[] = [
     padRadius: 66,
     label: { title: "Leto II's Citadel", sub: 'the Sareer · his journals later dug up at Dar-es-Balat', height: 95 },
     note: "Leto II's Citadel in the Sareer, the walled desert he kept on a green Arrakis. The journals the novel is built around are excavated at Dar-es-Balat on Rakis some 1,500 years later.",
+  },
+  {
+    kind: 'god-emperor',
+    event: 'god-emperor-reign',
+    eras: ['god-emperor'],
+    moment: 0,
+    // Close, a little left of the event's light, for his face to be seen.
+    along: -26,
+    lateral: 76,
+    footprint: [{ x: 0, z: 0, r: 40 }],
+    pad: { tint: '#a98a62', amount: 0.55 },
+    padRadius: 48,
+    note: 'Leto II, God Emperor, on his Royal Cart before his people: the body of a worm in the making, seven metres of it, and at its front in a cowl of sandtrout skin the pink human face and the hands that are all that is left of him; his Fish Speakers drawn up on either side, and petitioners at his feet.',
   },
   {
     kind: 'harvester-rescue',
