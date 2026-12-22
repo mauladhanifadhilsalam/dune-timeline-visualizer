@@ -7,7 +7,7 @@ import { Kit, box, glow } from './kit';
 import type { Particles } from './particles';
 import { SHIP_STANDS, buildShip, hullMetal, shipModel, type Ship } from './ships';
 import { surface } from './surface';
-import { LasFire } from './warfare';
+import { Bursts, LasFire } from './warfare';
 
 /** The raid plays on this cycle (seconds), from the top each time the camera arrives. */
 const CYCLE = 38;
@@ -16,19 +16,25 @@ const SIZE = 0.52;
 const TALL = 2.9;
 
 /**
- * The carriers on the sand before the mouth: where each stands, which way its nose points (away
- * from the mouth, its ramp toward it), and when it lifts. The third did not get away.
+ * The Emperor's troop carriers on the sand before the mouth: where each stands, which way its nose
+ * points (away from the mouth, its ramp toward it), when it lifts, and how long after that it is
+ * brought down, if it is. Only the last gets away; the wreck never left the ground.
  */
-const CARRIERS = [
-  { x: 36, z: 31, heading: -0.42, lifts: 13 },
-  { x: 45, z: -21, heading: 0.3, lifts: 18.5 },
-] as const;
+const CARRIERS: readonly { x: number; z: number; heading: number; lifts: number; hit: number | null }[] = [
+  { x: 36, z: 31, heading: -0.42, lifts: 13, hit: 2.1 },
+  { x: 45, z: -21, heading: 0.3, lifts: 18.5, hit: null },
+];
+/** Its engines gone, how long one takes to come down, and how it lies. */
+const DROPS = 1.2;
+const LIES = { y: 1.5, bank: -1.05, nose: -0.2 };
 const WRECK = { x: 17, z: 60, heading: -1.1 };
 /** Seconds from the camera's arrival until the last of them is well up: how long a guided tour stays. */
 export const RAID_SEEN = CARRIERS[1].lifts + 4;
 /** How long one takes to climb out of sight; and later, to come down for the next run. */
 const CLIMB = 9;
 const RETURN = { from: CYCLE - 11, down: CYCLE - 1.5 };
+/** What was brought down is under the sand before then. */
+const BURIED = { from: RETURN.from - 2.5, to: RETURN.from };
 
 /** The levelled sand before the mouth, and the ground the raid uses. The frame's origin is the cave-mouth, +X out from it. */
 export const RAID_PAD = 96;
@@ -85,10 +91,10 @@ function rampAt(c: { x: number; z: number; heading: number }, back = 15.5): THRE
 
 /**
  * The raid on Sietch Tabr, as it ends: fire in the cave-mouth, and the Emperor's Sardaukar running
- * from it for the Harkonnen carriers that brought them, with the people of the sietch, those too
- * old or too young to be away fighting, after them. Two of the carriers get off, their jets turned
- * on whoever is under them; a third lies burning where it came down. Frame: the cave-mouth at the
- * origin, +X out across the sand.
+ * from it for the troop carriers that brought them, with the people of the sietch, those too old or
+ * too young to be away fighting, after them. The carriers turn their jets on whoever is under them,
+ * and one gets off with Alia aboard; another is brought down as it climbs, and a third lies burning
+ * where it stood. Frame: the cave-mouth at the origin, +X out across the sand.
  */
 export class SietchRaid {
   readonly group = new THREE.Group();
@@ -98,10 +104,18 @@ export class SietchRaid {
       { x: 14, y: 1.6, z: 15, size: 4.5 },
       { x: 13, y: 1.6, z: -15, size: 4.5 },
       { x: WRECK.x - 1, y: 5, z: WRECK.z, size: 5 },
+      // Aboard the one that is brought down.
+      { x: CARRIERS[0].x, y: 5, z: CARRIERS[0].z, size: 5 },
     ],
-    34,
+    40,
   );
   private readonly carriers: { ship: Ship; ramp: THREE.Object3D; spec: (typeof CARRIERS)[number]; away: Leg[] }[];
+  /** Two hulls with nobody left in them: the one that never got off, and the one brought down. */
+  private readonly wrecks = new THREE.InstancedMesh(shipModel('lion').hull, hullMetal, 2);
+  private readonly bursts = new Bursts(3);
+  private struck = false;
+  private crashed = false;
+  private readonly char = new THREE.Color();
   private readonly las = new LasFire(8);
   private readonly raiders: Raider[] = [];
   private readonly guards: Raider[] = [];
@@ -122,6 +136,9 @@ export class SietchRaid {
   private readonly alia: Raider;
   private readonly from = new THREE.Vector3();
   private readonly to = new THREE.Vector3();
+  private readonly pose = new THREE.Matrix4();
+  private readonly lie = new THREE.Quaternion();
+  private readonly turn = new THREE.Euler();
   private readonly at = { x: 0, z: 0, yaw: 0 };
   private clock = 0;
   private playing = false;
@@ -180,21 +197,23 @@ export class SietchRaid {
     const ramp = kit.build();
     const metal = surface({ grain: 'hull', dust: 0.35, vertexColors: true, metalness: 0.5, roughness: 0.6 });
     this.carriers = CARRIERS.map((spec) => {
-      const ship = buildShip('brute');
+      const ship = buildShip('lion');
       ship.group.scale.setScalar(SIZE);
       const tail = new THREE.Group();
-      const hatch = new THREE.Mesh(box(0.4, 4.6, 2.4), glow('#ff8a42', 1.3));
-      hatch.position.set(-21.2, -1.4, 0);
+      // Let down out of its belly, under the engines, with the light of the hold behind it.
+      const hatch = new THREE.Mesh(box(3, 1.1, 3), glow('#ffbe72', 1.2));
+      hatch.position.set(-18.4, -2.7, 0);
       const plank = new THREE.Mesh(ramp, metal);
-      plank.position.set(-26.4, -6.2, 0);
+      plank.position.set(-24.4, -5.6, 0);
+      plank.scale.setScalar(1.12);
       tail.add(hatch, plank);
       ship.group.add(tail);
       this.group.add(ship.group);
       return { ship, ramp: tail, spec, away: wayOut(spec.heading) };
     });
     // The one that did not get off: on its side, its nose in the sand, burnt black.
-    const wreck = new THREE.InstancedMesh(shipModel('brute').hull, hullMetal, 1);
-    wreck.setMatrixAt(
+    this.wrecks.boundingSphere = new THREE.Sphere(new THREE.Vector3(26, 0, 40), 75);
+    this.wrecks.setMatrixAt(
       0,
       new THREE.Matrix4().compose(
         new THREE.Vector3(WRECK.x, 1.2, WRECK.z),
@@ -202,8 +221,9 @@ export class SietchRaid {
         new THREE.Vector3(SIZE, SIZE, SIZE),
       ),
     );
-    wreck.setColorAt(0, new THREE.Color().setScalar(0.42));
-    this.group.add(this.fires.group, wreck, this.las.mesh, this.sardaukar.group, this.fremen.group);
+    this.wrecks.setColorAt(0, this.char.setScalar(0.42));
+    this.wrecks.setColorAt(1, this.char);
+    this.group.add(this.fires.group, this.wrecks, this.bursts.group, this.las.mesh, this.sardaukar.group, this.fremen.group);
   }
 
   /**
@@ -222,7 +242,9 @@ export class SietchRaid {
     const t = this.clock;
     this.fires.update(time, dt, smoke, embers);
     this.las.update(dt);
+    this.bursts.update(dt);
     this.fly(t, dt, dust, exhaust);
+    this.bringDown(t, dt, smoke, embers, dust);
     this.people(t, time);
     this.cover(t, dt);
   }
@@ -252,7 +274,8 @@ export class SietchRaid {
         g.position.set(spec.x + leg.x + (next.x - leg.x) * k, up + 1.5 * run * run, spec.z + leg.z + (next.z - leg.z) * k);
         g.rotation.set(leg.bank, leg.heading, 0.24 * Math.min(run / 4, 1), 'YXZ');
       }
-      const gone = !back && s > CLIMB;
+      // Brought down: what is left of it is among the wrecks.
+      const gone = !back && s > (spec.hit ?? CLIMB);
       g.visible = !gone;
       if (gone) return;
       g.scale.setScalar(SIZE * Math.max(back ? ss(t, RETURN.from, RETURN.from + 1.5) : 1 - ss(s, CLIMB - 1.5, CLIMB), 0.001));
@@ -272,6 +295,58 @@ export class SietchRaid {
         if (i % 3 === 0) dust.emit(p.x, p.y, p.z, Math.cos(a) * 19, 2 + Math.random() * 4, Math.sin(a) * 19, 1.8 + Math.random(), 8 + Math.random() * 7);
       }
     });
+  }
+
+  /** The carrier that is caught as it climbs: its engines go, it drops, rolls and burns where it falls. */
+  private bringDown(t: number, dt: number, smoke: Particles, embers: Particles, dust: Particles): void {
+    const { spec, away } = this.carriers[0];
+    const s = t - spec.lifts - spec.hit!;
+    const down = s >= 0 && t < BURIED.to;
+    if (!down) {
+      this.struck = this.crashed = false;
+      this.wrecks.setMatrixAt(1, this.pose.makeScale(0, 0, 0));
+      this.wrecks.instanceMatrix.needsUpdate = true;
+      this.fires.burn(4, 0);
+      return;
+    }
+    const k = Math.min(s / DROPS, 1);
+    const hit = spec.hit!;
+    const leg = away[Math.round(hit * 10)];
+    const from = SHIP_STANDS * SIZE + 1.5 * hit * hit;
+    // Carried on up by its own way, and then down, faster and faster.
+    const rise = 3 * hit * DROPS;
+    const y = from + rise * k - (from + rise - LIES.y) * k * k;
+    const under = ss(t, BURIED.from, BURIED.to);
+    const over = k * k;
+    this.turn.set(leg.bank + (LIES.bank - leg.bank) * over, leg.heading, 0.24 * Math.min(hit / 4, 1) * (1 - over) + LIES.nose * over, 'YXZ');
+    this.from.set(spec.x + leg.x + 2 * k, y - 13 * under, spec.z + leg.z);
+    this.pose.compose(this.from, this.lie.setFromEuler(this.turn), this.to.setScalar(SIZE));
+    this.wrecks.setMatrixAt(1, this.pose);
+    this.wrecks.setColorAt(1, this.char.setScalar(1 - 0.58 * ss(s, 0.3, 6)));
+    this.wrecks.instanceMatrix.needsUpdate = true;
+    this.wrecks.instanceColor!.needsUpdate = true;
+    // Its engines, aft, are what is burning.
+    const fire = this.to.set(-9, 3, 0).applyMatrix4(this.pose);
+    this.fires.burn(4, ss(s, 0, 0.5) * (1 - under), fire);
+    if (!this.struck) {
+      this.struck = true;
+      this.bursts.go(fire, this.group.localToWorld(fire.clone()), 7, embers, smoke, dust);
+    }
+    if (k === 1 && !this.crashed) {
+      this.crashed = true;
+      this.bursts.go(fire, this.group.localToWorld(fire.clone()), 9, embers, smoke, dust);
+      this.throwSand(this.from, 70, 24, dust);
+    } else if (under > 0 && Math.random() < dt * 30) this.throwSand(this.from, 2, 7, dust);
+  }
+
+  /** Sand thrown out all round a place. */
+  private throwSand(at: THREE.Vector3, n: number, speed: number, dust: Particles): void {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = speed * (0.4 + Math.random() * 0.8);
+      const p = this.group.localToWorld(this.to.set(at.x + Math.cos(a) * 9, 0.6, at.z + Math.sin(a) * 6));
+      dust.emit(p.x, p.y, p.z, Math.cos(a) * v, 3 + Math.random() * 7, Math.sin(a) * v, 2 + Math.random() * 1.5, 8 + Math.random() * 8);
+    }
   }
 
   private people(t: number, time: number): void {

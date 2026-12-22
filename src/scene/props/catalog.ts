@@ -526,13 +526,13 @@ export const SET_PIECES: SetPiece[] = [
     // At the mouth of Sietch Tabr, on the camera's side of the path: the camera turns round to it.
     site: { in: 'sietch', x: SIETCH_MOUTH.x, y: SIETCH_MOUTH.y, z: SIETCH_MOUTH.z },
     turn: true,
-    hold: 'until the raiders have got away',
+    hold: 'until the last of the raiders have got away',
     lateral: 0,
     footprint: RAID_FOOTPRINT,
     // Level sand before the mouth, for the carriers to stand on.
     pad: { tint: '#7d4a30', amount: 0.14 },
     padRadius: RAID_PAD,
-    note: "The Sardaukar raid on Sietch Tabr while its fighters are away: smoke pouring from the cave-mouth, and Paul's first son among the dead. The raiders are getting the worst of it from the old people, women and children left there, and run for their carriers with Alia their prisoner; the carriers burn off those who come after them with their jets.",
+    note: "The Sardaukar raid on Sietch Tabr while its fighters are away: smoke pouring from the cave-mouth, and Paul's first son among the dead. The raiders are getting the worst of it from the old people, women and children left there, and run for the Emperor's troop carriers with Alia their prisoner; the carriers burn off those who come after them with their jets, and only one gets away.",
   },
   {
     kind: 'shield-dome',

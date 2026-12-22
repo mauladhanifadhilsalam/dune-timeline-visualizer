@@ -56,7 +56,7 @@ test.describe('for whoever asks for less motion', () => {
   });
 });
 
-test('the raiders get away from Sietch Tabr', async ({ page }) => {
+test('one of the raiders’ carriers is brought down at Sietch Tabr, and one gets away', async ({ page }) => {
   await useSceneClock(page);
   await page.goto('./?e2e#sietch-tabr-raid');
   await draw(page, false);
@@ -68,7 +68,10 @@ test('the raiders get away from Sietch Tabr', async ({ page }) => {
     });
   const landed = await heights();
   expect(landed).toHaveLength(2);
-  // The first of them is off the ground some thirteen seconds in, while the second still waits for its men.
-  await expect.poll(async () => (await step(page, 1), (await heights())[0] - landed[0]), { timeout: 120_000 }).toBeGreaterThan(5);
+  const crashed = () => page.evaluate(() => ((window as unknown as GoldenPathWindow).__goldenPath.props.raid as { crashed: boolean }).crashed);
+  // The first is up and down again while the second still waits for its men.
+  await expect.poll(async () => (await step(page, 0.5), await crashed()), { timeout: 120_000 }).toBe(true);
   expect((await heights())[1]).toBeCloseTo(landed[1], 3);
+  await expect.poll(async () => (await step(page, 0.5), (await heights())[1] - landed[1]), { timeout: 120_000 }).toBeGreaterThan(30);
+  expect(await crashed()).toBe(true);
 });

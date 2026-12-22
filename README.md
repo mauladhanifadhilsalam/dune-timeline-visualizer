@@ -109,9 +109,10 @@ npm run e2e       # browser tests against the build (see Tests below)
   The other half of the map, on the camera's side of the path, has its own life, out beyond where the camera
   rides: smugglers working a spice field (under the Harkonnens and in *Dune*), Sietch Tabr in its rock with a
   band of Fremen coming in off the sand in the sandwalk (and, at the Sardaukar raid, smoke pouring from its mouth
-  instead, and the raiders running for small Harkonnen carriers with the people of the sietch after them and Alia
-  their prisoner. Two get off, their jets turned on whoever is under them, past a third that did not. The camera
-  leaves the path and goes out to it, and comes back at the next event), a wild
+  instead, and the raiders running for the Emperor's troop carriers with the people of the sietch after them and
+  Alia their prisoner. One is brought down as it climbs, one never leaves the sand, and one gets away, its jets
+  turned on whoever is under it. The camera leaves the path and goes out to it, and comes back at the next
+  event), a wild
   worm in *Children of Dune*, and the pilgrims.
   Each stands on ground nearest a stretch of path in its own eras, so it shows whenever you look its way.
   Mesas, buttes and spines of rock are scattered over all the empty ground on both sides: rock outlasts every
@@ -277,7 +278,8 @@ and the scene runs on a fake clock, one fixed step per frame, so every run sees 
 - `battle`: the raid on Sietch Tabr takes the camera out to the sietch while the timeline stays on the raid,
   and the Battle of Arrakeen waits for the camera to come back from it
 - `stories`: the stone burner waits for the camera, bursts and brings its house down, without the flash for
-  whoever asks for less motion, and the raiders' carriers get away from Sietch Tabr
+  whoever asks for less motion, and of the raiders' carriers at Sietch Tabr one is brought down and one gets
+  away
 - `tour`: the guided tour stays at the landings until they have played out, and says so; `→` moves it on
   and choosing an event yourself ends it; it says when it has run out of stops
 - `camera`: a jump across the eras lifts off the thread and holds its heading, stepping on in mid-ride
