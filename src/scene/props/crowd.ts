@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SKIN, figureGeometry } from './figure';
+import { Reach } from './reach';
 
 /** A knife or a sword: a tapered blade along +Y from the hand, one long. */
 const BLADE = new THREE.ConeGeometry(0.1, 1, 4, 1).scale(1, 1, 0.35).translate(0, 0.5, 0);
@@ -20,9 +21,11 @@ export class Crowd {
   readonly cloth: THREE.MeshStandardMaterial;
   private readonly parts: THREE.InstancedMesh[];
   private readonly blades: THREE.InstancedMesh | null = null;
+  private readonly reach: Reach;
+  private tallest = 0;
   private readonly body = new THREE.Object3D();
   private readonly arm = new THREE.Matrix4();
-  private readonly reach = new THREE.Matrix4();
+  private readonly long = new THREE.Matrix4();
 
   constructor(
     readonly count: number,
@@ -34,12 +37,12 @@ export class Crowd {
     this.parts = [new THREE.InstancedMesh(geo.robe, this.cloth, count), new THREE.InstancedMesh(geo.head, face, count), new THREE.InstancedMesh(geo.hood, this.cloth, count)];
     if (blade) {
       this.blades = new THREE.InstancedMesh(BLADE, new THREE.MeshStandardMaterial({ color: blade.color, emissive: blade.color, emissiveIntensity: 0.35, roughness: 0.35, metalness: 0.4 }), count);
-      this.reach.makeScale(blade.long, blade.long, blade.long);
+      this.long.makeScale(blade.long, blade.long, blade.long);
     }
-    for (const p of [...this.parts, ...(this.blades ? [this.blades] : [])]) {
-      p.frustumCulled = false;
-      this.group.add(p);
-    }
+    const all = [...this.parts, ...(this.blades ? [this.blades] : [])];
+    this.group.add(...all);
+    this.reach = new Reach(all);
+    this.reach.clear();
     for (let i = 0; i < count; i++) this.hide(i);
   }
 
@@ -49,21 +52,27 @@ export class Crowd {
    */
   put(i: number, x: number, y: number, z: number, yaw: number, scale: number, lean = 0, rock = 0, swing = 0.9): void {
     this.body.position.set(x, y, z);
+    if (scale > 0) {
+      this.reach.add(this.body.position);
+      this.tallest = Math.max(this.tallest, scale);
+    }
     this.body.rotation.set(lean, yaw, rock, 'YXZ');
     this.body.scale.setScalar(scale);
     this.body.updateMatrix();
     for (const p of this.parts) p.setMatrixAt(i, this.body.matrix);
-    if (this.blades) this.blades.setMatrixAt(i, this.arm.makeRotationX(swing).setPosition(HAND).multiply(this.reach).premultiply(this.body.matrix));
+    if (this.blades) this.blades.setMatrixAt(i, this.arm.makeRotationX(swing).setPosition(HAND).multiply(this.long).premultiply(this.body.matrix));
   }
 
   hide(i: number): void {
     this.put(i, 0, -50, 0, 0, 0);
   }
 
-  /** After posing them all, once a frame. */
+  /** After posing them all, every one of them, once a frame. */
   commit(): void {
     for (const p of this.parts) p.instanceMatrix.needsUpdate = true;
     if (this.blades) this.blades.instanceMatrix.needsUpdate = true;
+    this.reach.settle(this.tallest * 1.6);
+    this.reach.clear();
   }
 }
 

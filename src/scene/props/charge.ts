@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SKIN, figureGeometry } from './figure';
+import { Reach } from './reach';
 import type { Particles } from './particles';
 import { WormHead, wormBodyAssets, wormGirth, wormHide, wormRoll } from './sandworm';
 
@@ -35,6 +36,7 @@ export class WormCharge {
   private readonly body: THREE.InstancedMesh;
   private readonly heads: WormHead[] = [];
   private readonly riders: THREE.InstancedMesh[];
+  private readonly reach: Reach;
   private runs: Run[] = [];
   private readonly pts = Array.from({ length: SEGMENTS + 1 }, () => new THREE.Vector3());
   private readonly dummy = new THREE.Object3D();
@@ -53,7 +55,6 @@ export class WormCharge {
     this.riderCount = Math.min(riders, RIDERS);
     const { segment, material } = wormBodyAssets();
     this.body = new THREE.InstancedMesh(segment, material, worms * SEGMENTS);
-    this.body.frustumCulled = false;
     const c = new THREE.Color();
     for (let w = 0; w < worms; w++) {
       for (let i = 0; i < SEGMENTS; i++) {
@@ -71,11 +72,9 @@ export class WormCharge {
       new THREE.InstancedMesh(parts.head, skin, Math.max(worms * this.riderCount, 1)),
       new THREE.InstancedMesh(parts.hood, cloth, Math.max(worms * this.riderCount, 1)),
     ];
-    for (const r of this.riders) {
-      r.frustumCulled = false;
-      r.count = worms * this.riderCount;
-    }
+    for (const r of this.riders) r.count = worms * this.riderCount;
     this.group.add(this.body, ...this.riders);
+    this.reach = new Reach([this.body, ...this.riders]);
   }
 
   /**
@@ -123,12 +122,16 @@ export class WormCharge {
    */
   update(t: number, dt: number, sink: number, dust: Particles): number {
     let struck = 0;
+    this.reach.clear();
     this.runs.forEach((run, w) => {
       // Full tilt across the plain, easing to a stop inside the camp.
       const v = run.length / RIDE;
       const lin = (t - run.start) * v;
       const b = 30;
       const s = lin <= run.length - b ? lin : run.length - b * Math.exp(-(lin - (run.length - b)) / b);
+      // Deep in the sand before it sets off, and again at the end: not drawn, nor any shadow of it.
+      const about = s > 0 && sink < 1;
+      this.heads[w].group.visible = about;
       for (let i = 0; i <= SEGMENTS; i++) {
         const si = s - i * SPACING;
         const p = run.curve.getPointAt(THREE.MathUtils.clamp(si / run.length, 0, 1), this.pts[i]);
@@ -137,6 +140,7 @@ export class WormCharge {
         const up = THREE.MathUtils.smoothstep(si, 0, EMERGE);
         const surface = R0 * (0.62 + 0.8 * Math.max(1 - i / 4, 0) ** 2) + Math.sin(si / 26) * 1.6;
         p.y = this.groundAt(p.x, p.z) + up * surface - (1 - up) * R0 * 3 - sink * R0 * 4;
+        if (about) this.reach.add(p);
       }
       for (let i = 0; i < SEGMENTS; i++) {
         const a = this.pts[i];
@@ -192,6 +196,8 @@ export class WormCharge {
         }
       }
     });
+    // As far as a rider's head, or the widest ring.
+    this.reach.settle(R0 * 2 + 5);
     this.body.instanceMatrix.needsUpdate = true;
     for (const m of this.riders) m.instanceMatrix.needsUpdate = true;
     return struck;

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_PADS, duneHeight, foremostPads, levelled } from '../desert';
 import { CAMP_PAD, CAMP_RANKS, CAMP_RING, FRIGATE_DOWN, campDoorstep, campGroundClear, campTrail, fallAt } from './camp';
 import { SET_PIECES } from './catalog';
-import { Trail } from './crowd';
+import { Crowd, Trail } from './crowd';
 import { RAID_FOOTPRINT, RAID_PAD } from './raid';
 
 const v = (x: number, z: number) => new THREE.Vector2(x, z);
@@ -47,6 +47,39 @@ describe('a trail', () => {
     bent.at(Infinity, at);
     expect([at.x, at.z]).toEqual([10, 5]);
     expect(at.yaw).toBeCloseTo(0);
+  });
+});
+
+describe('a crowd', () => {
+  const bounds = (c: Crowd) => (c.group.children as THREE.InstancedMesh[]).map((m) => m.boundingSphere!);
+
+  it('is drawn wherever its people have got to, and only there', () => {
+    const crowd = new Crowd(3, { cloak: '#000000', blade: { long: 0.5, color: '#ffffff' } });
+    const stand = (x: number) => {
+      crowd.put(0, x, 0, 0, 0, 3);
+      crowd.put(1, x + 20, 2, 10, 0, 3);
+      crowd.hide(2);
+      crowd.commit();
+    };
+    for (const x of [0, 400]) {
+      stand(x);
+      for (const b of bounds(crowd)) {
+        // Heads and all, but not whoever is hidden under the sand.
+        expect(b.containsPoint(new THREE.Vector3(x, 3, 0))).toBe(true);
+        expect(b.containsPoint(new THREE.Vector3(x + 20, 5, 10))).toBe(true);
+        expect(b.radius).toBeLessThan(20);
+      }
+    }
+    for (const m of crowd.group.children) expect(m.frustumCulled).toBe(true);
+  });
+
+  it('takes up no room once everyone has gone', () => {
+    const crowd = new Crowd(2, { cloak: '#000000' });
+    crowd.commit();
+    for (const m of crowd.group.children) expect(m.visible).toBe(false);
+    crowd.put(0, 5, 0, 5, 0, 3);
+    crowd.commit();
+    for (const m of crowd.group.children) expect(m.visible).toBe(true);
   });
 });
 

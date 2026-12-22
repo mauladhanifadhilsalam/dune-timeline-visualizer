@@ -108,7 +108,8 @@ export class ImperialCamp {
     const model = shipModel('lion');
     this.hulls = new THREE.InstancedMesh(model.hull, hullMetal, N);
     this.ports = new THREE.InstancedMesh(model.lamps, shipLamps('lion'), N);
-    this.hulls.frustumCulled = this.ports.frustumCulled = false;
+    // Standing or fallen, each stays within its own length of its place in the ring.
+    this.hulls.boundingSphere = this.ports.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Math.max(CAMP_RING.x, CAMP_RING.z) + 50);
     this.fires = new Fires(this.frigates.map((f) => ({ x: f.x, y: 4, z: f.z, size: 5.6 })), 26);
     this.frigates.forEach((f, k) => {
       this.lay(k, 0, 0, 0);
@@ -119,7 +120,7 @@ export class ImperialCamp {
         lamps.push(new THREE.Vector3(f.x + Math.cos(b) * 15, 0.5, f.z + Math.sin(b) * 9));
       }
     });
-    this.group.add(this.hulls, this.ports, lights(lamps, box(0.6, 0.6, 0.6), glow('#ffc27a', 1.5)), this.fires.group, this.bursts.group, this.shrapnel.mesh);
+    this.group.add(this.hulls, this.ports, lights(lamps, box(0.5, 0.5, 0.5), glow('#ffc27a', 2.4)), this.fires.group, this.bursts.group, this.shrapnel.mesh);
   }
 
   /** The hutment, the lighter and the standards before its door; returns where its lamps stand. */

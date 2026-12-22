@@ -203,7 +203,6 @@ export class SietchRaid {
       ),
     );
     wreck.setColorAt(0, new THREE.Color().setScalar(0.42));
-    wreck.frustumCulled = false;
     this.group.add(this.fires.group, wreck, this.las.mesh, this.sardaukar.group, this.fremen.group);
   }
 

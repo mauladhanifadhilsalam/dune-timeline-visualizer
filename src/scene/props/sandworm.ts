@@ -304,13 +304,13 @@ export class WormHead {
   constructor() {
     const a = assets();
     this.lips = new THREE.InstancedMesh(a.lip, a.hide, LIPS);
-    this.lips.frustumCulled = false;
+    // Wherever its petals stand, and its collar behind them.
+    this.lips.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3);
     const c = new THREE.Color();
     for (let i = 0; i < LIPS; i++) this.lips.setColorAt(i, wormHide(c, i, 60));
     const collar = new THREE.InstancedMesh(a.collar, a.hide, 1);
     collar.setMatrixAt(0, new THREE.Matrix4());
     collar.setColorAt(0, wormHide(c, 0, 60));
-    collar.frustumCulled = false;
     const fire = new THREE.Mesh(a.furnace, a.fire);
     fire.position.z = -1.66;
     this.group.add(collar, this.lips, new THREE.Mesh(a.gullet, a.flesh), new THREE.Mesh(a.teeth, a.crystal), fire);
