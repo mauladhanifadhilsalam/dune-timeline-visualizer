@@ -147,7 +147,11 @@ npm run e2e       # browser tests against the build (see Tests below)
   leave, so a snaking path never shows one era's props on another's horizon. Scenes (the storm, the thumper,
   the breach, the landings, the dinner, Paul's court, his walk, the Preacher) are tighter still: they only show
   near their own event, which lets the crowded stretches of *Dune* and *Dune Messiah* fit them all. The ground changes with the story:
-  - it greens under Leto II, starting faintly in *Children of Dune*
+  - it greens under Leto II, starting at the far end of *Children of Dune*. Seen from inside his reign the
+    green runs to the horizon every way, and the Sareer is the last of the sand: woods of pine, broad trees and
+    tall slender ones with clearings between, a forest along the river's far bank and round the Sareer, and open
+    meadow, scrub, palms and reeds between the path and the water (`src/scene/forest.ts`). It dries out and thins
+    away through the Famine Times
   - it has no worms during his reign, when he is the last of them
   - it is scorched glass after the Honored Matres burn Rakis
 
@@ -249,8 +253,9 @@ Convention and Pardot Kynes's arrival. They can't honestly be put on an axis.
 src/
   data/          events, eras, novels, lifespans, contradictions, places of Arrakis (hand-curated, tested)
   timeline/      reckoning resolution, story/true time scales, placement morphing, formatting
-  scene/         Three.js: desert (terrain ecology shader, forest, spice motes), sky and moons,
-                 the air they share, the path, markers and labels, camera, frame-rate watch
+  scene/         Three.js: desert (terrain shader, spice motes), Leto II's forest (what grows where,
+                 and the trees), the ecology and the air they share, sky and moons, the path,
+                 markers and labels, camera, frame-rate watch
   scene/map/     the map of Arrakis: relief (heights from the book's features) and the model
   scene/props/   set pieces: catalog (what stands where and when), placement solver, heighliner,
                  Arrakeen, harvester, sandworm, crysknife, wreckage, storm, Shield Wall and the

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { MAX_PADS, duneHeight, foremostPads, levelled } from '../desert';
+import { duneHeight, foremostPads, levelled } from '../desert';
+import { MAX_PADS } from '../ecology';
 import { CAMP_PAD, CAMP_RANKS, CAMP_RING, FRIGATE_DOWN, campDoorstep, campGroundClear, campTrail, fallAt } from './camp';
 import { SET_PIECES } from './catalog';
 import { Crowd, Trail } from './crowd';

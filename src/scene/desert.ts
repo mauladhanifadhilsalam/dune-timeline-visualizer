@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AIR_GLSL, SUN_DIR, air, breathe, setAir, turnSun } from './air';
+import { ECO_COMMON, MAX_PADS, OFF, PLAIN_RISE, RIVER_PLAIN, RIVER_POINTS, eco, polylineDistance, type Band, type RiverCourse } from './ecology';
+import { createForest, type ForestSite } from './forest';
 import { fbm, rng } from './noise';
 import { GoldenPath, PATH_HALF_X, pathZ } from './path';
 import { SKIES, type SkyPalette } from './skies';
@@ -37,9 +38,6 @@ export function duneHeight(x: number, z: number): number {
  */
 const warp = (u: number) => 0.3 * u + 0.7 * u * u * u * u * u;
 
-/** How many flattened pads the terrain shader supports at once. */
-export const MAX_PADS = 4;
-
 /**
  * Which pads to level when more are wanted than the shader takes, as on a ride between crowded
  * events: those most fully there, so a scene on its way out never holds the ground of the one
@@ -49,45 +47,6 @@ export function foremostPads<T extends { shown: number }>(wanted: readonly T[]):
   if (wanted.length <= MAX_PADS) return [...wanted];
   const kept = new Set([...wanted].sort((a, b) => b.shown - a.shown).slice(0, MAX_PADS));
   return wanted.filter((p) => kept.has(p));
-}
-
-/** Points in the river course the terrain carves (a polyline sampled from a smooth curve). */
-export const RIVER_POINTS = 16;
-/**
- * The river's plain: how far beyond its banks the dunes are levelled, and how far above the water
- * they are left. A river through Leto II's green has a flood plain; and without one, the dunes
- * between the path and the water hide the river from the low camera.
- */
-export const RIVER_PLAIN = 110;
-const PLAIN_RISE = 2.5;
-
-/** A river channel cut into the terrain, in world coordinates. */
-export interface RiverCourse {
-  points: THREE.Vector2[];
-  halfWidth: number;
-  bank: number;
-  /** Water surface height; the bed is cut below it. */
-  level: number;
-  /** 0..1: how much of the channel is cut (eased with the river's visibility). */
-  amount: number;
-}
-
-/** A t-range on the path [rampIn0, rampIn1, rampOut0, rampOut1]; t outside [0, 1] disables it. */
-export type Band = [number, number, number, number];
-const OFF: Band = [2, 2, 3, 3];
-
-/** Distance from (x, z) to a polyline. */
-function polylineDistance(x: number, z: number, pts: readonly THREE.Vector2[]): number {
-  let d = Infinity;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const ax = pts[i].x;
-    const az = pts[i].y;
-    const bx = pts[i + 1].x - ax;
-    const bz = pts[i + 1].y - az;
-    const h = Math.min(Math.max(((x - ax) * bx + (z - az) * bz) / Math.max(bx * bx + bz * bz, 1e-4), 0), 1);
-    d = Math.min(d, Math.hypot(x - ax - bx * h, z - az - bz * h));
-  }
-  return d;
 }
 
 /**
@@ -114,76 +73,6 @@ export interface Pad {
   tint: THREE.Color;
   amount: number;
 }
-
-/**
- * Uniforms shared by the terrain and the trees. The ground knows, per vertex, which moment of the
- * timeline it lies beside (aPathT), so eras can colour it: green under Leto II, scorched glass
- * where the Honored Matres burned Rakis.
- */
-const eco = {
-  uGreen: { value: new THREE.Vector4(...OFF) },
-  uGreenVis: { value: 0 },
-  uScorchVis: { value: 0 },
-  uScorch: { value: new THREE.Vector4(...OFF) },
-  uPads: { value: Array.from({ length: MAX_PADS }, () => new THREE.Vector4()) },
-  uPadTint: { value: Array.from({ length: MAX_PADS }, () => new THREE.Vector4()) },
-  /** A circle kept as desert whatever the era (x, z, radius, amount): Leto II's Sareer. */
-  uDesert: { value: new THREE.Vector4() },
-  /** River course points (world x, z) and (half width, level, amount, bank). */
-  uRiverPts: { value: Array.from({ length: RIVER_POINTS }, () => new THREE.Vector2()) },
-  uRiver: { value: new THREE.Vector4() },
-  /** Bounding circle of the course (x, z, radius), so far-off vertices skip the distance loop. */
-  uRiverBounds: { value: new THREE.Vector3() },
-  uRoad: { value: new THREE.Vector4() },
-  uRoadOn: { value: 0 },
-};
-
-const ECO_COMMON = /* glsl */ `
-  uniform vec4 uGreen;
-  uniform float uGreenVis;
-  uniform vec4 uScorch;
-  uniform float uScorchVis;
-  uniform vec4 uDesert;
-  uniform vec2 uRiverPts[${RIVER_POINTS}];
-  uniform vec4 uRiver;
-  uniform vec3 uRiverBounds;
-  uniform vec4 uRoad;
-  uniform float uRoadOn;
-  // Distance to the road a procession walks (very large when there is none).
-  float roadDist(vec2 p) {
-    vec2 ba = uRoad.zw - uRoad.xy;
-    if (dot(ba, ba) < 1.0) return 1e9;
-    vec2 pa = p - uRoad.xy;
-    return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
-  }
-  float ecoBand(vec4 r, float t) { return smoothstep(r.x, r.y, t) * (1.0 - smoothstep(r.z, r.w, t)); }
-  // Distance to the river's centre line (very large when there is no river, or far from it).
-  float riverDist(vec2 p, float margin) {
-    if (uRiver.z <= 0.0 || length(p - uRiverBounds.xy) > uRiverBounds.z + margin) return 1e9;
-    float d = 1e9;
-    for (int i = 0; i < ${RIVER_POINTS - 1}; i++) {
-      vec2 a = uRiverPts[i];
-      vec2 ba = uRiverPts[i + 1] - a;
-      vec2 pa = p - a;
-      float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
-      d = min(d, length(pa - ba * h));
-    }
-    return d;
-  }
-  // 1 in the river channel, falling to 0 across the banks.
-  float riverMask(vec2 p) {
-    return uRiver.z * (1.0 - smoothstep(uRiver.x, uRiver.x + uRiver.w, riverDist(p, 0.0)));
-  }
-  // 1 on the river's plain, falling to 0 a little way beyond it.
-  float riverPlain(vec2 p) {
-    float bank = uRiver.x + uRiver.w;
-    return uRiver.z * (1.0 - smoothstep(bank, bank + ${RIVER_PLAIN.toFixed(1)}, riverDist(p, ${RIVER_PLAIN.toFixed(1)})));
-  }
-  float desertMask(vec2 xz) {
-    if (uDesert.z <= 0.0) return 0.0;
-    return uDesert.w * (1.0 - smoothstep(uDesert.z - 14.0, uDesert.z + 4.0, length(xz - uDesert.xy)));
-  }
-`;
 
 function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
   breathe(shader);
@@ -239,7 +128,7 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
       transformed.y = mix(transformed.y, min(transformed.y, uRiver.y + ${PLAIN_RISE.toFixed(1)}), rp);
       transformed.y = mix(transformed.y, min(transformed.y, uRiver.y - 5.0), rm);
       vRiver = rm;
-      vGreen = uGreenVis * ecoBand(uGreen, aPathT) * (1.0 - smoothstep(380.0, 720.0, aPathDist));
+      vGreen = uGreenVis * greenBand(aPathT) * (1.0 - smoothstep(1000.0, 2200.0, aPathDist));
       vGreen *= (1.0 - desertMask(position.xz)) * (1.0 - rm * 0.85);
       vScorch = uScorchVis * ecoBand(uScorch, aPathT) * (1.0 - smoothstep(180.0, 480.0, aPathDist));
       vXZ = position.xz;
@@ -263,6 +152,10 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
       varying float vRiver;
       varying vec3 vBroad;
       ${AIR_GLSL}
+      uniform sampler2D uWoods;
+      uniform vec4 uWoodsAt;
+      uniform vec4 uRoad;
+      uniform float uRoadOn;
       float sandHeight;
       // Wind ripples: a train of small ridges across the wind, their crests wandering and forking,
       // steeper on the lee side. Fades out where they would be finer than a pixel.
@@ -296,8 +189,40 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.6, 0.36), bare * gust * thread * 0.34);
       float lumV = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
       diffuseColor.rgb = diffuseColor.rgb * (1.0 - vPadA) + vPadCol * (0.7 + 0.9 * lumV);
-      vec3 grass = mix(vec3(0.09, 0.2, 0.05), vec3(0.26, 0.38, 0.1), smoothstep(0.08, 0.3, lumV));
-      diffuseColor.rgb = mix(diffuseColor.rgb, grass, vGreen);
+      // A meadow, not a lawn: lush in the hollows, dry on the rises and in drifts, rough underfoot,
+      // and coming up through the sand in patches where it is only beginning.
+      if (vGreen > 0.002) {
+        float lie = air_n2(vXZ * 0.016 + 13.0);
+        float dryness = clamp(smoothstep(0.5, 0.85, air_n2(vXZ * 0.034 + 70.0)) * 0.6 + smoothstep(0.1, 0.3, lumV) * 0.3, 0.0, 1.0);
+        // Each layer of it turned another way, or the grid the noise is made on would show as a weave.
+        vec2 turned = mat2(0.8, 0.6, -0.6, 0.8) * vXZ;
+        float rough = pix < 1.6 ? mix(0.5, air_n2(turned * 0.43) * 0.65 + air_n2(mat2(0.28, 0.96, -0.96, 0.28) * vXZ * 1.07) * 0.35, 1.0 - smoothstep(0.3, 1.6, pix)) : 0.5;
+        vec3 grass = mix(vec3(0.048, 0.108, 0.026), vec3(0.125, 0.215, 0.045), smoothstep(0.2, 0.75, lie));
+        grass = mix(grass, vec3(0.31, 0.27, 0.105), dryness) * (0.62 + 0.76 * rough);
+        sandHeight += vGreen * rough * 0.24;
+        // Under the trees, needles and leaves in the shade.
+        vec2 at = (vXZ - uWoodsAt.xy) * uWoodsAt.zw;
+        if (at.x > 0.0 && at.x < 1.0 && at.y > 0.0 && at.y < 1.0) {
+          float shade = texture2D(uWoods, at).r;
+          grass = mix(grass, vec3(0.05, 0.043, 0.02) * (0.6 + 0.8 * rough), shade * 0.85);
+        }
+        diffuseColor.rgb = mix(diffuseColor.rgb, grass, smoothstep(0.0, 0.34, vGreen * 1.34 - 0.34 * (0.35 * lie + 0.65 * vBroad.x)));
+      }
+      // The Royal Road: paving, sunk in the grass at its edges, and lost under it at its ends.
+      if (uRoadOn > 0.002) {
+        vec2 run = uRoad.zw - uRoad.xy;
+        float len = length(run);
+        vec2 off = vXZ - uRoad.xy;
+        float s = dot(off, run) / len;
+        float aside = abs(off.x * run.y - off.y * run.x) / len;
+        if (aside < 9.0 && s > 0.0 && s < len) {
+          float worn = air_n2(vXZ * 0.35 + 5.0);
+          float kept = 1.0 - smoothstep(4.6, 5.8, aside + worn * 1.6 - 0.6);
+          kept *= smoothstep(0.0, 30.0, s - worn * 26.0) * smoothstep(0.0, 30.0, len - s - worn * 26.0);
+          float joint = pix < 0.5 ? smoothstep(0.42, 0.5, abs(fract(s / 3.4) - 0.5)) * (1.0 - smoothstep(0.2, 0.5, pix)) : 0.0;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.4, 0.315, 0.2) * (0.7 + 0.45 * worn) * (1.0 - 0.3 * joint), kept * uRoadOn);
+        }
+      }
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.045, 0.04), vScorch);
       // Wet mud on the banks.
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.11, 0.07), vRiver * 0.75);`,
@@ -392,91 +317,6 @@ function buildTerrain(path: GoldenPath): THREE.Mesh {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.name = 'desert';
-  return mesh;
-}
-
-/**
- * Leto II's forests. Planted once along the stretch of path any reckoning or scale could give the
- * God Emperor; each tree grows or shrinks to nothing in the vertex shader as the green band moves.
- */
-function buildTrees(path: GoldenPath): THREE.InstancedMesh {
-  const rand = rng(13725);
-  const trunk = new THREE.CylinderGeometry(0.28, 0.42, 3.2, 6).translate(0, 1.6, 0);
-  const crown = new THREE.ConeGeometry(2.3, 6.5, 7).translate(0, 6.2, 0);
-  const top = new THREE.ConeGeometry(1.5, 4.2, 7).translate(0, 9.2, 0);
-  const paint = (g: THREE.BufferGeometry, hex: string) => {
-    const c = new THREE.Color(hex);
-    const n = g.attributes.position.count;
-    const arr = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) c.toArray(arr, i * 3);
-    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-    return g;
-  };
-  const geo = mergeGeometries([paint(trunk, '#5a3d27'), paint(crown, '#4b6e33'), paint(top, '#62873f')]);
-  // As dense as on a path 2700 long, however long it is.
-  const N = Math.round((2200 * PATH_HALF_X) / 1350);
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
-  const mesh = new THREE.InstancedMesh(geo, mat, N);
-  const aT = new Float32Array(N);
-  const aD = new Float32Array(N);
-  const aSeed = new Float32Array(N);
-  const x0 = -PATH_HALF_X + PATH_HALF_X * 2 * 0.45;
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const up = new THREE.Vector3(0, 1, 0);
-  for (let i = 0; i < N; i++) {
-    const x = x0 + rand() * (PATH_HALF_X - x0);
-    const r = Math.pow(rand(), 0.9);
-    // +z is the camera's side of the path (CAMERA_SIDE in app.ts): the forest there starts beyond
-    // where the camera rides, so no tree stands between it and the scenes behind the path.
-    const side = rand() < 0.5 ? -1 : 1;
-    const d = side > 0 ? 140 + r * 200 : 18 + r * 320;
-    const z = pathZ(x) + side * d;
-    const s = 1.1 + rand() * 1.8;
-    q.setFromAxisAngle(up, rand() * Math.PI * 2);
-    m.compose(new THREE.Vector3(x, duneHeight(x, z) - 0.6, z), q, new THREE.Vector3(s, s * (0.8 + rand() * 0.5), s));
-    mesh.setMatrixAt(i, m);
-    aT[i] = path.tAtX(x);
-    aD[i] = d;
-    aSeed[i] = rand();
-  }
-  mesh.geometry.setAttribute('aClear', new THREE.InstancedBufferAttribute(new Float32Array(N), 1));
-  mesh.geometry.setAttribute('aPathT', new THREE.InstancedBufferAttribute(aT, 1));
-  mesh.geometry.setAttribute('aPathDist', new THREE.InstancedBufferAttribute(aD, 1));
-  mesh.geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(aSeed, 1));
-  mat.onBeforeCompile = (shader) => {
-    breathe(shader);
-    Object.assign(shader.uniforms, eco);
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        ${ECO_COMMON}
-        attribute float aPathT;
-        attribute float aPathDist;
-        attribute float aSeed;
-        attribute float aClear;`,
-      )
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        float g = uGreenVis * ecoBand(uGreen, aPathT) * (1.0 - smoothstep(200.0, 330.0, aPathDist));
-        // No forest inside the Sareer.
-        vec2 treeXZ = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz;
-        g *= 1.0 - desertMask(treeXZ);
-        // Nor on the river's plain: meadow either side of it, so the water shows from the path, and
-        // no tree stands on ground the plain has levelled from under it.
-        float meadow = uRiver.x + uRiver.w + ${RIVER_PLAIN.toFixed(1)};
-        g *= mix(1.0, smoothstep(meadow - 40.0, meadow, riverDist(treeXZ, meadow)), uRiver.z);
-        // Nor on a road through the forest.
-        g *= mix(1.0, smoothstep(22.0, 36.0, roadDist(treeXZ)), uRoadOn);
-        // Nor between an event and its scene, where it would hide the scene from the event's camera.
-        g *= 1.0 - aClear;
-        transformed *= clamp(g * 1.5 - aSeed * 0.5, 0.0, 1.0);`,
-      );
-  };
-  mesh.frustumCulled = false;
-  mesh.name = 'forest';
   return mesh;
 }
 
@@ -722,42 +562,6 @@ function buildSand(
   return { points, uniforms };
 }
 
-/** A strip of ground kept clear of forest: from a point on the path out to a scene, widening to it. */
-export interface Sightline {
-  from: THREE.Vector2;
-  to: THREE.Vector2;
-  /** Half-width where it leaves the path, and where it reaches the scene. */
-  near: number;
-  far: number;
-}
-
-/** Mark the trees that stand in any of these strips, so the shader leaves them out. */
-function clearSightlines(trees: THREE.InstancedMesh, lines: Sightline[]): void {
-  const attr = trees.geometry.getAttribute('aClear') as THREE.InstancedBufferAttribute;
-  const m = new THREE.Matrix4();
-  const p = new THREE.Vector3();
-  for (let i = 0; i < trees.count; i++) {
-    trees.getMatrixAt(i, m);
-    p.setFromMatrixPosition(m);
-    let clear = 0;
-    for (const l of lines) {
-      const dx = l.to.x - l.from.x;
-      const dz = l.to.y - l.from.y;
-      const len2 = dx * dx + dz * dz;
-      if (len2 < 1) continue;
-      const k = ((p.x - l.from.x) * dx + (p.z - l.from.y) * dz) / len2;
-      if (k < 0 || k > 1) continue;
-      const off = Math.abs((p.x - l.from.x) * dz - (p.z - l.from.y) * dx) / Math.sqrt(len2);
-      if (off < l.near + (l.far - l.near) * k) {
-        clear = 1;
-        break;
-      }
-    }
-    attr.setX(i, clear);
-  }
-  attr.needsUpdate = true;
-}
-
 export interface Desert {
   group: THREE.Group;
   tick: (time: number, focus: THREE.Vector3, eye: THREE.Vector3, pixelRatio: number) => void;
@@ -768,22 +572,22 @@ export interface Desert {
   setPads: (pads: Pad[]) => void;
   /** A circle of ground kept as open desert, even where the era has turned it green. */
   setDesertPatch: (patch: { x: number; z: number; radius: number; amount: number } | null) => void;
-  /** A river channel cut through the terrain (and its forest). */
+  /** A river channel cut through the terrain. */
   setRiver: (river: RiverCourse | null) => void;
-  /** A straight road the forest is cleared along, from one end to the other, faded in by `amount`. */
-  setRoad: (road: [THREE.Vector2, THREE.Vector2] | null, amount: number) => void;
   /** 0..1: how thick the glowing spice motes hang in the air around the camera. */
   setSpice: (level: number) => void;
   /** 0..1 each: how much of the green and scorched bands show, given where the camera is in time. */
-  setEcologyVisibility: (green: number, scorch: number) => void;
+  /** The Royal Road, painted on the ground from one end to the other, faded in by `amount`. */
+  setRoad: (road: [THREE.Vector2, THREE.Vector2] | null, amount: number) => void;
+  setEcologyVisibility: (green: number, scorch: number, reach: [number, number]) => void;
   /** Turn the sun, over a couple of seconds, to stand beside a view looking along `heading`. */
   turnLight: (heading: number, dt: number) => void;
   /** Whether the sun casts shadows. */
   setShadows: (on: boolean) => void;
   /** Colour the sky and the lights (the haze is the scene's fog, which the world holds). */
   setSky: (sky: SkyPalette) => void;
-  /** Keep the forest out of these strips, so the scenes behind them can be seen from their events. */
-  setSightlines: (lines: Sightline[]) => void;
+  /** Plant Leto II's forest round what stands in his reign. */
+  plantForest: (site: Omit<ForestSite, 'ground' | 'levelled'>) => void;
 }
 
 /** The cool light on the near side of things comes over the viewer's right shoulder, across from the sun. */
@@ -835,8 +639,8 @@ const shadowAhead = new THREE.Vector3();
 export function createDesert(path: GoldenPath): Desert {
   const group = new THREE.Group();
   group.add(buildTerrain(path));
-  const trees = buildTrees(path);
-  group.add(trees);
+  const forest = createForest();
+  group.add(forest.group);
   // Sky, stars and moons ride with the camera so they show no parallax.
   const celestial = new THREE.Group();
   celestial.add(buildSky());
@@ -865,6 +669,7 @@ export function createDesert(path: GoldenPath): Desert {
   let spiceTarget = 0;
   let greenTarget = 0;
   let scorchTarget = 0;
+  const reachTarget = new THREE.Vector2();
   let wind = true;
   let windTime = 0;
   let last = 0;
@@ -900,8 +705,9 @@ export function createDesert(path: GoldenPath): Desert {
       spice.points.visible = spiceLevel > 0.01;
       eco.uGreenVis.value += (greenTarget - eco.uGreenVis.value) * Math.min(dt * 1.2, 1);
       eco.uScorchVis.value += (scorchTarget - eco.uScorchVis.value) * Math.min(dt * 1.2, 1);
-      // No forest to draw where every tree has shrunk to nothing.
-      trees.visible = eco.uGreenVis.value > 0.005;
+      eco.uGreenReach.value.lerp(reachTarget, Math.min(dt * 1.2, 1));
+      eco.uSway.value = windTime;
+      forest.show();
     },
     setWind(on) {
       wind = on;
@@ -942,10 +748,6 @@ export function createDesert(path: GoldenPath): Desert {
       eco.uRiver.value.set(r.halfWidth, r.level, r.amount, r.bank);
       eco.uRiverBounds.value.set(cx, cz, rad + r.halfWidth + r.bank + 10);
     },
-    setRoad(road, amount) {
-      if (road) eco.uRoad.value.set(road[0].x, road[0].y, road[1].x, road[1].y);
-      eco.uRoadOn.value = road ? amount : 0;
-    },
     setDesertPatch(p) {
       if (p) eco.uDesert.value.set(p.x, p.z, p.radius, p.amount);
       else eco.uDesert.value.set(0, 0, 0, 0);
@@ -953,13 +755,19 @@ export function createDesert(path: GoldenPath): Desert {
     setSpice(level) {
       spiceTarget = level;
     },
-    setEcologyVisibility(green, scorch) {
+    setRoad(road, amount) {
+      if (road) eco.uRoad.value.set(road[0].x, road[0].y, road[1].x, road[1].y);
+      eco.uRoadOn.value = road ? amount : 0;
+    },
+    setEcologyVisibility(green, scorch, reach) {
       // Eased, so stepping across an era boundary grows the forest rather than switching it on.
       greenTarget = green;
       scorchTarget = scorch;
+      reachTarget.set(...reach);
     },
-    setSightlines(lines) {
-      clearSightlines(trees, lines);
+    plantForest(site) {
+      const { river } = site;
+      forest.plant({ ...site, ground: duneHeight, levelled: river ? (x, z) => riverGround(x, z, river) : duneHeight }, (x) => path.tAtX(x));
     },
     setSky(p) {
       setAir(p);

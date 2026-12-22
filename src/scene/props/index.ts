@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { Resolved } from '../../timeline/model';
 import type { Placement } from '../../timeline/placement';
-import { duneHeight, foremostPads, type Band, type Desert, type Pad, type Sightline } from '../desert';
+import { duneHeight, foremostPads, type Desert, type Pad } from '../desert';
+import { polylineDistance, type Band } from '../ecology';
+import type { Circle as Clearing, Sightline } from '../forest';
 import { rng } from '../noise';
 import { GoldenPath, makeFrame } from '../path';
 import { eventLabelLift, eventLightHeight } from '../timeline';
@@ -251,7 +253,7 @@ export class WorldProps {
   private placement: Placement | null = null;
   private res: Resolved | null = null;
   private solved = false;
-  private sightlinesCleared = false;
+  private forestPlanted = false;
 
   constructor(
     private readonly path: GoldenPath,
@@ -753,6 +755,47 @@ export class WorldProps {
     return out;
   }
 
+  /**
+   * Leto II's forest goes in once everything that stands in it has its place: off the ground of his
+   * court and the road, out of the river and the Sareer, and out of the way between each event and
+   * its scenes, so that they can be seen.
+   */
+  private plantForest(p: Placement): void {
+    const x = (id: string) => this.path.frameAt(p.events.get(id)?.t ?? 1, this.frame).pos.x;
+    const wall = this.citadelPiece?.base?.center;
+    const clearings: Clearing[] = [];
+    for (const piece of this.pieces) {
+      const { base } = piece;
+      if (!base || piece.site || !piece.grounded || piece.moment === undefined || !piece.eras.includes('god-emperor')) continue;
+      for (const c of piece.footprint) {
+        const at = new THREE.Vector3(c.x, 0, c.z).applyQuaternion(base.quat).add(base.center);
+        clearings.push({ x: at.x, z: at.z, r: c.r + 8 });
+      }
+    }
+    // And out of the way of the bridge, which everything after his long peace leads to.
+    const views = this.sightlines(p);
+    const { course, roadEnds } = this.river;
+    if (course && roadEnds) {
+      const bridge = Array.from({ length: 60 }, (_, i) => roadEnds[0].clone().lerp(roadEnds[1], i / 59)).reduce((a, b) =>
+        polylineDistance(b.x, b.y, course.points) < polylineDistance(a.x, a.y, course.points) ? b : a,
+      );
+      for (const id of ['arrakis-green', 'siona', 'hwi-noree', 'leto-death']) {
+        const t = p.events.get(id)?.t;
+        if (t === undefined) continue;
+        const { pos } = this.path.frameAt(t, this.frame);
+        views.push({ from: new THREE.Vector2(pos.x, pos.z), to: bridge, near: 16, far: 46 });
+      }
+    }
+    this.desert.plantForest({
+      reign: [x('god-emperor-reign'), x('leto-death')],
+      river: this.river.course,
+      road: this.river.roadEnds,
+      sareer: wall ? { x: wall.x, z: wall.z, r: SareerCitadel.RADIUS + 10 } : null,
+      clearings,
+      sightlines: views,
+    });
+  }
+
   /** Whether the camera has come to rest on this piece's own event. */
   private arrivedAt(piece: Piece | null, focusT: number, settled: boolean): boolean {
     const own = piece?.own;
@@ -810,10 +853,9 @@ export class WorldProps {
       const k = t === undefined ? -1 : ts.indexOf(t);
       this.riverBreakT = k > 0 ? (ts[k - 1] + ts[k]) / 2 : -Infinity;
     }
-    // The forest stays out of the way between each event and its scenes, so they can be seen.
-    if (!this.sightlinesCleared && this.solved) {
-      this.sightlinesCleared = true;
-      this.desert.setSightlines(this.sightlines(p));
+    if (!this.forestPlanted && this.solved) {
+      this.forestPlanted = true;
+      this.plantForest(p);
     }
     // The Fremen ride from the breach at the Emperor's camp, wherever placement put the two.
     if (this.breachPiece?.base && this.campPiece?.base) this.breach.aim(this.campPiece.base.center);
@@ -871,7 +913,6 @@ export class WorldProps {
     // The river's channel is cut only while it is in view: Rakis, later, is desert again.
     const rk = this.riverPiece ? this.amount(this.riverPiece) : 0;
     this.desert.setRiver(this.river.course && rk > 0.001 ? { ...this.river.course, amount: rk } : null);
-    // The forest is cleared along the Royal Road while the river is there.
     this.desert.setRoad(this.river.roadEnds, rk);
   }
 
@@ -890,6 +931,19 @@ export class WorldProps {
     if (vi === undefined || vii === undefined || ix === undefined) return 0;
     const ramp = (a: number, b: number, x: number) => THREE.MathUtils.clamp((x - a) / Math.max(b - a, 1e-6), 0, 1);
     return ramp(vi, vii, focusT) * (1 - ramp(ix, ix + (ix - vii) * 0.3, focusT));
+  }
+
+  /**
+   * How far the green spreads before and after its own stretch of the path. From inside his reign it
+   * goes to the horizon every way one looks, and the Sareer is the last of the sand; before and
+   * after, it keeps to its own time.
+   */
+  private greenReach(focusT: number): [number, number] {
+    const t = (id: string) => this.placement?.events.get(id)?.t;
+    const [before, first, last, after] = [t('leto-ascends'), t('god-emperor-reign'), t('leto-death'), t('scattering')];
+    if (before === undefined || first === undefined || last === undefined || after === undefined) return [0, 0];
+    const k = this.presence * THREE.MathUtils.smoothstep(focusT, before, first) * (1 - THREE.MathUtils.smoothstep(focusT, last, after));
+    return [0.14 * k, 0.09 * k];
   }
 
   /** Green from the start of Leto II's reign, full by the novel's time, fading in the Famine Times. */
@@ -1008,7 +1062,7 @@ export class WorldProps {
     const before = this.placement?.events.get('teg-awakens')?.t;
     const scorchVis =
       burnt === undefined || before === undefined ? 0 : THREE.MathUtils.clamp((focusT - before) / Math.max(burnt - before, 1e-6), 0, 1);
-    this.desert.setEcologyVisibility(this.greenVisibility(focusT), scorchVis);
+    this.desert.setEcologyVisibility(this.greenVisibility(focusT), scorchVis, this.greenReach(focusT));
 
     // Spice in the air follows the era the camera is looking at.
     if (era !== null) {

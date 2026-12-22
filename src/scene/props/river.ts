@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AIR_GLSL, breathe } from '../air';
-import { RIVER_POINTS, duneHeight, riverGround, type RiverCourse } from '../desert';
+import { duneHeight, riverGround } from '../desert';
+import { RIVER_POINTS, type RiverCourse } from '../ecology';
 import { Kit, batter, box, glow, lights } from './kit';
 import { LETO_LENGTH, LetoBody } from './leto';
 import { surface } from './surface';
@@ -342,10 +343,10 @@ export class IdahoRiver {
   private fitRoad(): void {
     const pos = this.road.geometry.attributes.position as THREE.BufferAttribute;
     const { deck, flow, at } = RIVER_ROAD;
-    // Either side of the bridge: from its far end in to the abutment.
+    // Either side of the bridge: up from the ground, where the terrain has it painted, to the abutment.
     const runs: [number, number][] = [
-      [ROAD_BACK, ABUTMENT - 2],
-      [-ROAD_FRONT, -(ABUTMENT - 2)],
+      [ABUTMENT + RAMP, ABUTMENT - 2],
+      [-(ABUTMENT + RAMP), -(ABUTMENT - 2)],
     ];
     runs.forEach(([t0, t1], k) => {
       for (let i = 0; i <= ROAD_STEPS; i++) {
