@@ -18,7 +18,10 @@ export interface SurfaceOptions extends THREE.MeshStandardMaterialParameters {
   scale?: number;
   /** 0..1: how much sand has settled on whatever faces up. */
   dust?: number;
-  /** Lamps that light this one model, in its own frame: far cheaper than lights for the whole scene. */
+  /**
+   * Lamps that light this one model, in its own frame: far cheaper than lights for the whole scene.
+   * Given a THREE.Color, it is kept, so changing it later turns them up and down.
+   */
   lamps?: { at: THREE.Vector3[]; color: THREE.ColorRepresentation; reach: number };
 }
 
@@ -31,9 +34,10 @@ const GRAINS: Record<Grain, string> = {
     float beds = sp.y * 0.42 + air_n3(sp * 0.07) * 3.2;
     float bed = air_n2(vec2(floor(beds), 3.0));
     float seam = smoothstep(0.0, 0.16, fract(beds)) * (1.0 - smoothstep(0.86, 1.0, fract(beds)));
-    float rough = air_n3(sp * vec3(0.5, 0.9, 0.5)) * near(1.6) + air_n3(sp * 1.9) * 0.5 * near(0.45);
+    // Weathered along its beds, so it is streaked rather than spotted.
+    float rough = air_n3(sp * vec3(0.24, 1.3, 0.24)) * near(1.2) + air_n3(sp * vec3(1.3, 2.2, 1.3)) * 0.5 * near(0.45);
     tone = 0.72 + 0.3 * bed + 0.34 * (rough - 0.6) - 0.2 * (1.0 - seam) * near(1.0);
-    height = rough * 0.55 + seam * 0.16;`,
+    height = rough * 0.36 + seam * 0.16;`,
   masonry: /* glsl */ `
     vec2 g = face / vec2(1.25, 0.52);
     float row = floor(g.y);
@@ -95,7 +99,7 @@ export function surface({ grain = 'plain', scale = 1, dust = 0, lamps, ...params
     shader.uniforms.uGrain = { value: 1 / scale };
     if (lamps) {
       shader.uniforms.uLampAt = { value: lamps.at };
-      shader.uniforms.uLamp = { value: new THREE.Color(lamps.color) };
+      shader.uniforms.uLamp = { value: lamps.color instanceof THREE.Color ? lamps.color : new THREE.Color(lamps.color) };
       shader.uniforms.uLampReach = { value: lamps.reach };
     }
     shader.uniforms.uDust = { value: new THREE.Vector4(DUST.r, DUST.g, DUST.b, dust) };

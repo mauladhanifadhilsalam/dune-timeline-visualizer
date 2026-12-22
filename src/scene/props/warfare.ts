@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { AIR_GLSL, air } from '../air';
 import { haloTexture } from '../halo';
-import { SKIN, figureGeometry } from './figure';
 import type { Particles } from './particles';
 
 /** Lasgun beams: straight, thin, gone in a fraction of a second. Coordinates are the owner's frame. */
@@ -109,58 +108,75 @@ export class Bursts {
   }
 }
 
-interface Runner {
-  from: THREE.Vector2;
-  to: THREE.Vector2;
-  start: number;
-  time: number;
-  beat: number;
-}
+/** Torn plating thrown off by a blast: it tumbles, bounces once or twice, and lies where it comes down. */
+export class Shrapnel {
+  readonly mesh: THREE.InstancedMesh;
+  private readonly bits: { pos: THREE.Vector3; vel: THREE.Vector3; axis: THREE.Vector3; angle: number; spin: number; size: number; state: 'none' | 'flying' | 'down' }[];
+  private next = 0;
+  private readonly m = new THREE.Matrix4();
+  private readonly q = new THREE.Quaternion();
+  private readonly s = new THREE.Vector3();
+  private readonly at = new THREE.Vector3();
 
-/** A crowd on foot, running from one place to another and holding there. Owner's frame. */
-export class Rush {
-  readonly group = new THREE.Group();
-  private readonly parts: THREE.InstancedMesh[];
-  private runners: Runner[] = [];
-  private readonly dummy = new THREE.Object3D();
-
-  constructor(
-    private readonly count: number,
-    private readonly scale: number,
-    cloak: string,
-    private readonly groundAt: (x: number, z: number) => number,
-  ) {
-    const geo = figureGeometry();
-    const cloth = new THREE.MeshStandardMaterial({ color: cloak, roughness: 0.95 });
-    const skin = new THREE.MeshStandardMaterial({ color: SKIN, roughness: 0.8 });
-    this.parts = [new THREE.InstancedMesh(geo.robe, cloth, count), new THREE.InstancedMesh(geo.head, skin, count), new THREE.InstancedMesh(geo.hood, cloth, count)];
-    for (const p of this.parts) p.frustumCulled = false;
-    this.group.add(...this.parts);
+  constructor(count: number, color: THREE.ColorRepresentation, metalness = 0.5) {
+    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.16, 0.66), new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness }), count);
+    this.mesh.frustumCulled = false;
+    this.bits = Array.from({ length: count }, () => ({
+      pos: new THREE.Vector3(),
+      vel: new THREE.Vector3(),
+      axis: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(),
+      angle: 0,
+      spin: 0,
+      size: 1,
+      state: 'none',
+    }));
+    this.clear();
   }
 
-  /** Each one's way, given how far through the crowd it is (0..1). */
-  setWays(way: (k: number, i: number) => Runner): void {
-    this.runners = Array.from({ length: this.count }, (_, i) => way(i / this.count, i));
+  /** Throws `n` pieces up to `size` across out from `at`, the owner's frame. */
+  go(at: THREE.Vector3, n: number, size: number, speed: number): void {
+    for (let i = 0; i < n; i++) {
+      const b = this.bits[this.next];
+      this.next = (this.next + 1) % this.bits.length;
+      const a = Math.random() * Math.PI * 2;
+      const out = speed * (0.35 + Math.random() * 0.65);
+      b.pos.copy(at);
+      b.vel.set(Math.cos(a) * out, speed * (0.5 + Math.random() * 0.8), Math.sin(a) * out);
+      b.angle = Math.random() * 6;
+      b.spin = 3 + Math.random() * 9;
+      b.size = size * (0.35 + Math.random() * 0.65);
+      b.state = 'flying';
+    }
   }
 
-  /** `t`: seconds since the rush began. `sink`: 0..1, back under the sand. */
-  update(t: number, sink: number): void {
-    this.group.visible = t > 0 && sink < 1;
-    if (!this.group.visible) return;
-    this.runners.forEach((r, i) => {
-      const k = THREE.MathUtils.clamp((t - r.start) / r.time, 0, 1);
-      const x = r.from.x + (r.to.x - r.from.x) * k;
-      const z = r.from.y + (r.to.y - r.from.y) * k;
-      const running = k > 0 && k < 1;
-      const stride = running ? Math.abs(Math.sin(t * 9 + r.beat)) : 0;
-      this.dummy.position.set(x, this.groundAt(x, z) + stride * 0.16 * this.scale - sink * this.scale * 1.4, z);
-      // Leaning into the run, rocking from foot to foot; once there, turning about in the fight.
-      this.dummy.rotation.set(running ? 0.3 : 0.08, Math.atan2(r.to.x - r.from.x, r.to.y - r.from.y) + (k >= 1 ? Math.sin(t * 1.7 + r.beat) * 0.9 : 0), running ? Math.sin(t * 9 + r.beat) * 0.1 : 0, 'YXZ');
-      this.dummy.scale.setScalar(k > 0 ? this.scale : 0);
-      this.dummy.updateMatrix();
-      for (const p of this.parts) p.setMatrixAt(i, this.dummy.matrix);
+  /** `under`: 0..1, sinking into the sand. */
+  update(dt: number, groundAt: (x: number, z: number) => number, under: number): void {
+    this.bits.forEach((b, i) => {
+      if (b.state === 'none') return;
+      if (b.state === 'flying') {
+        b.vel.y -= 32 * dt;
+        b.pos.addScaledVector(b.vel, dt);
+        b.angle += b.spin * dt;
+        const floor = groundAt(b.pos.x, b.pos.z) + b.size * 0.12;
+        if (b.pos.y < floor) {
+          b.pos.y = floor;
+          if (Math.abs(b.vel.y) < 9) b.state = 'down';
+          b.vel.set(b.vel.x * 0.4, -b.vel.y * 0.3, b.vel.z * 0.4);
+          b.spin *= 0.4;
+        }
+      }
+      this.m.compose(this.at.copy(b.pos).setY(b.pos.y - under * b.size), this.q.setFromAxisAngle(b.axis, b.angle), this.s.setScalar(b.size * (1 - under)));
+      this.mesh.setMatrixAt(i, this.m);
     });
-    for (const p of this.parts) p.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  clear(): void {
+    this.bits.forEach((b, i) => {
+      b.state = 'none';
+      this.mesh.setMatrixAt(i, this.m.makeScale(0, 0, 0));
+    });
+    this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
 

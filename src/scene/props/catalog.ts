@@ -1,7 +1,10 @@
+import { CAMP_PAD } from './camp';
 import { CROSSING_ROCK } from './crossing';
 import { RIVER_FOOTPRINT } from './river';
+import { RAID_FOOTPRINT, RAID_PAD } from './raid';
 import { SIETCH_MOUTH } from './sietch';
 import type { WormOptions } from './sandworm';
+import { QUARTER_PAD } from './veterans';
 
 /** A circle of ground a piece occupies, in its local frame (x along the path, -z away from it). */
 export interface Circle {
@@ -44,7 +47,8 @@ export type PieceKind =
   | 'banquet'
   | 'shield-dome'
   | 'desert-crossing'
-  | 'fremen-band';
+  | 'fremen-band'
+  | 'stone-burner';
 
 export interface SetPiece {
   kind: PieceKind;
@@ -65,7 +69,7 @@ export interface SetPiece {
    * Stands inside another piece rather than on ground of its own: in the frame of the first piece
    * of this kind, at this offset, and is not placed. Its footprint is the ground it uses there.
    */
-  site?: { in: PieceKind; x: number; z: number };
+  site?: { in: PieceKind; x: number; y?: number; z: number };
   /**
    * The camera turns to face it when its event is chosen, for a scene the event's usual view
    * would have behind it (one on the camera's side of the path). The next event turns back.
@@ -289,12 +293,11 @@ export const SET_PIECES: SetPiece[] = [
     event: 'battle-of-arrakeen',
     eras: ['muaddib'],
     moment: 1,
-    // The tour stays until the Fremen have broken into the Emperor's camp.
-    hold: "until the Fremen reach the Emperor's camp",
+    hold: "until the Fremen have broken the Emperor's camp",
     lateral: 360,
     footprint: [-200, -100, 0, 100, 200].map((x) => ({ x, z: 0, r: 70 })),
     label: { title: 'The Shield Wall', sub: 'breached by family atomics', height: 70 },
-    note: "The Shield Wall, opened with the Atreides family atomics for the Battle of Arrakeen: the wall comes down, the great storm pours through, and the Fremen ride in behind it on maker-back to fall on the Emperor's camp.",
+    note: "The Shield Wall, opened with the Atreides family atomics for the Battle of Arrakeen: the wall comes down, the great storm pours through, and the Fremen ride in behind it on maker-back to fall on the Emperor's camp. More come on foot, and the Sardaukar run out of their ranks to meet them hand to hand.",
   },
   {
     kind: 'imperial-camp',
@@ -303,8 +306,11 @@ export const SET_PIECES: SetPiece[] = [
     moment: 1,
     lateral: 130,
     footprint: [{ x: 0, z: 0, r: 85 }],
+    // Level ground for the frigates to stand on, and for the fight round them.
+    pad: { tint: '#7d4a30', amount: 0.18 },
+    padRadius: CAMP_PAD,
     label: { title: "The Emperor's camp", height: 26 },
-    note: "The Emperor's frigates and metal hut on the plain, where the Fremen strike under the storm.",
+    note: "The Emperor's frigates and metal hut on the plain, where the Fremen strike under the storm: one frigate after another is hit, loses its footing and goes over, to lie burning, half buried in the sand.",
   },
   {
     kind: 'harvester',
@@ -518,11 +524,15 @@ export const SET_PIECES: SetPiece[] = [
     eras: ['muaddib'],
     moment: 1,
     // At the mouth of Sietch Tabr, on the camera's side of the path: the camera turns round to it.
-    site: { in: 'sietch', x: SIETCH_MOUTH.x, z: SIETCH_MOUTH.z },
+    site: { in: 'sietch', x: SIETCH_MOUTH.x, y: SIETCH_MOUTH.y, z: SIETCH_MOUTH.z },
     turn: true,
+    hold: 'until the raiders have got away',
     lateral: 0,
-    footprint: [{ x: 0, z: 0, r: 30 }],
-    note: "The Sardaukar raid on Sietch Tabr while its fighters are away: smoke pouring from the cave-mouth, and Paul's first son among the dead.",
+    footprint: RAID_FOOTPRINT,
+    // Level sand before the mouth, for the carriers to stand on.
+    pad: { tint: '#7d4a30', amount: 0.14 },
+    padRadius: RAID_PAD,
+    note: "The Sardaukar raid on Sietch Tabr while its fighters are away: smoke pouring from the cave-mouth, and Paul's first son among the dead. The raiders are getting the worst of it from the old people, women and children left there, and run for their carriers with Alia their prisoner; the carriers burn off those who come after them with their jets.",
   },
   {
     kind: 'shield-dome',
@@ -544,6 +554,23 @@ export const SET_PIECES: SetPiece[] = [
     lateral: 0,
     footprint: [{ x: 0, z: 0, r: 40 }],
     note: "Stilgar's troop, on and below the rock where Paul and Jessica come in off the sand.",
+  },
+  {
+    kind: 'stone-burner',
+    event: 'stone-burner',
+    eras: ['atreides-empire'],
+    moment: 0,
+    hold: 'until the stone burner has burned itself out',
+    lateral: 100,
+    footprint: [
+      { x: 0, z: 6, r: 34 },
+      { x: -28, z: -14, r: 38 },
+      { x: 28, z: -14, r: 38 },
+    ],
+    pad: { tint: '#8d7a66', amount: 0.6 },
+    padRadius: QUARTER_PAD,
+    label: { title: "The veterans' quarter", sub: 'a suburb of Arrakeen', height: 22 },
+    note: "The stone burner of Dune Messiah: Paul comes away from Otheym's house, in the suburb of Arrakeen where the Fremen veterans of his Jihad are quartered, and a forbidden atomic goes off in it, a pillar of white fire that burns down into the rock and takes the eyes of everyone near it. The others are left feeling their way about the square; he walks out of it.",
   },
   {
     kind: 'sandtrout-run',

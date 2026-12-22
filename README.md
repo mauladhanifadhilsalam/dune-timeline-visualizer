@@ -60,8 +60,8 @@ npm run e2e       # browser tests against the build (see Tests below)
     event Stilgar's troop waits on and below that rock
   - a Harkonnen spice harvester and its carryall, on a spice field, in the eighty years of their fief
 
-  Scenes that play from the viewer's arrival (both landings, the rescue, the shield, the crossing, the battle)
-  start once the camera has come to rest, and the guided tour stays until each has played out, counted in
+  Scenes that play from the viewer's arrival (both landings, the rescue, the shield, the crossing, the raid,
+  the battle, the stone burner) start once the camera has come to rest, and the guided tour stays until each has played out, counted in
   the scene's own time so a slow device still sees it through.
   - a Coriolis storm on the horizon when Paul wakes in the stilltent, an ornithopter flying into it
   - a thumper drumming for Paul's first maker, with the worm it called circling, a rider on its back
@@ -70,7 +70,10 @@ npm run e2e       # browser tests against the build (see Tests below)
     Wall, that stretch of it slumps into rubble and boulders, the storm pours through the gap with lightning in
     it, and Fremen come in behind it, a file of riders on each of five worms and more on foot between them, to
     fall on the Emperor's camp: his metal hutment, his frigates in a ring about it and his Sardaukar in their
-    ranks, under lasgun fire. Then it sinks back into the sand and replays
+    ranks, under lasgun fire. The worms bring down the frigates nearest them, and more fall after: each loses
+    its footing, goes over on its side and burns, half buried in the sand. The Sardaukar break ranks and run to
+    meet the Fremen on foot, and they fight it out in pairs, sword against crysknife, until the Fremen are at the
+    Emperor's door. Then it sinks back into the sand and replays, under a minute from the start
   - sandworms: plated rings that ride up over each other as they turn, a round maw set with crysknife teeth,
     and wormsign, a mound of sand riding over the head while it runs just under the surface
   - a crysknife
@@ -78,6 +81,11 @@ npm run e2e       # browser tests against the build (see Tests below)
   - thinking-machine wreckage from the Jihad
   - Atreides ships lifting off under the green and black banner as Muad'Dib's Jihad sets out
   - the Keep, seat of Alia's regency
+  - the stone burner: the suburb of Arrakeen where the veterans of the Jihad are quartered, rows of low mud-brick
+    houses all to one plan, and Paul coming away from one of them as it bursts white. A pillar of fire stands over
+    the roofs, lighting the walls that face it, and burns down into the rock; those left alive in the square feel
+    their way about blind, and he walks out through the gate. For whoever has asked their machine for less
+    motion, the light comes up slowly and the screen does not flash
   - blind Paul walking alone into the desert, his footprints filling in behind him
   - the Preacher, blind Paul come back, preaching from the steps of Alia's temple to a throng in the plaza,
     in silhouette against its lit door
@@ -101,7 +109,9 @@ npm run e2e       # browser tests against the build (see Tests below)
   The other half of the map, on the camera's side of the path, has its own life, out beyond where the camera
   rides: smugglers working a spice field (under the Harkonnens and in *Dune*), Sietch Tabr in its rock with a
   band of Fremen coming in off the sand in the sandwalk (and, at the Sardaukar raid, smoke pouring from its mouth
-  instead: the camera leaves the path and goes out to it, and comes back at the next event), a wild
+  instead, and the raiders running for small Harkonnen carriers with the people of the sietch after them and Alia
+  their prisoner. Two get off, their jets turned on whoever is under them, past a third that did not. The camera
+  leaves the path and goes out to it, and comes back at the next event), a wild
   worm in *Children of Dune*, and the pilgrims.
   Each stands on ground nearest a stretch of path in its own eras, so it shows whenever you look its way.
   Mesas, buttes and spines of rock are scattered over all the empty ground on both sides: rock outlasts every
@@ -266,6 +276,8 @@ and the scene runs on a fake clock, one fixed step per frame, so every run sees 
 - `phone`: the event card is a short sheet on a phone and folds down to a bar
 - `battle`: the raid on Sietch Tabr takes the camera out to the sietch while the timeline stays on the raid,
   and the Battle of Arrakeen waits for the camera to come back from it
+- `stories`: the stone burner waits for the camera, bursts and brings its house down, without the flash for
+  whoever asks for less motion, and the raiders' carriers get away from Sietch Tabr
 - `tour`: the guided tour stays at the landings until they have played out, and says so; `→` moves it on
   and choosing an event yourself ends it; it says when it has run out of stops
 - `camera`: a jump across the eras lifts off the thread and holds its heading, stepping on in mid-ride

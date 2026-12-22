@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Resolved } from '../../timeline/model';
 import type { Placement } from '../../timeline/placement';
-import { MAX_PADS, duneHeight, type Band, type Desert, type Pad, type Sightline } from '../desert';
+import { duneHeight, foremostPads, type Band, type Desert, type Pad, type Sightline } from '../desert';
 import { rng } from '../noise';
 import { GoldenPath, makeFrame } from '../path';
 import { eventLabelLift, eventLightHeight } from '../timeline';
@@ -10,6 +10,7 @@ import { bannerClock } from './banner';
 import { SareerCitadel, buildKeep } from './citadels';
 import { Fleet } from './fleet';
 import { BATTLE_SEEN, ShieldWallBreach } from './battle';
+import { ImperialCamp } from './camp';
 import { IdahoRiver } from './river';
 import { CoriolisStorm } from './storm';
 import { Thumper } from './thumper';
@@ -18,8 +19,8 @@ import { NoShip } from './noship';
 import { Pilgrims } from './pilgrims';
 import { buildOutcrops, type Outcrop, type OutcropKind } from './rocks';
 import { Preacher } from './preacher';
+import { RAID_SEEN, SietchRaid } from './raid';
 import { ArrakeenFalls } from './fall';
-import { Fires } from './fire';
 import { RakisBurning } from './rakis';
 import { SandtroutRun } from './runner';
 import { WeddingProcession } from './wedding';
@@ -30,11 +31,12 @@ import { CROSSING_SEEN, FremenBand, OpenSandCrossing } from './crossing';
 import { Sietch } from './sietch';
 import { Harvester } from './harvester';
 import { GodEmperor } from './godemperor';
-import { Heighliner, buildImperialCamp } from './heighliner';
+import { Heighliner } from './heighliner';
 import { Particles } from './particles';
 import { buildCrysknife, buildWreckage } from './relics';
 import { SET_PIECES, type Circle, type SetPiece } from './catalog';
 import { EventView } from './view';
+import { STONE_BURNER_SEEN, VeteransQuarter } from './veterans';
 import { Sandworm } from './sandworm';
 
 /** A catalog entry brought to life: its object, and where placement and gating left it. */
@@ -146,7 +148,8 @@ export class WorldProps {
   private readonly citadel = new SareerCitadel();
   private citadelPiece: Piece | null = null;
   private readonly storm = new CoriolisStorm();
-  private readonly breach = new ShieldWallBreach();
+  private readonly camp = new ImperialCamp();
+  private readonly breach = new ShieldWallBreach(this.camp);
   private breachPiece: Piece | null = null;
   private campPiece: Piece | null = null;
   private readonly thumper = new Thumper();
@@ -187,16 +190,10 @@ export class WorldProps {
   private readonly band = new FremenBand();
   private fallsPiece: Piece | null = null;
   private arrivalPiece: Piece | null = null;
-  /** The raid on Sietch Tabr: fire in its mouth and on the sand before it. */
-  private readonly raid = new Fires(
-    [
-      { x: 2, y: 3, z: 0, size: 8 },
-      { x: 16, y: 1, z: 9, size: 5 },
-      { x: 12, y: 1, z: -13, size: 5 },
-    ],
-    40,
-  );
+  private readonly raid = new SietchRaid();
   private raidPiece: Piece | null = null;
+  private readonly veterans = new VeteransQuarter();
+  private veteransPiece: Piece | null = null;
   private readonly run = new SandtroutRun();
   private readonly wedding = new WeddingProcession({
     route: () => this.river.roadRoute(),
@@ -262,7 +259,7 @@ export class WorldProps {
           piece.object = this.city.group;
           break;
         case 'imperial-camp':
-          piece.object = buildImperialCamp();
+          piece.object = this.camp.group;
           this.campPiece = piece;
           break;
         case 'harvester':
@@ -377,7 +374,13 @@ export class WorldProps {
           break;
         case 'sietch-raid':
           piece.object = this.raid.group;
+          piece.holdFor = RAID_SEEN;
           this.raidPiece = piece;
+          break;
+        case 'stone-burner':
+          piece.object = this.veterans.group;
+          piece.holdFor = STONE_BURNER_SEEN;
+          this.veteransPiece = piece;
           break;
         case 'sandtrout-run':
           piece.object = this.run.group;
@@ -732,7 +735,7 @@ export class WorldProps {
         // Stands inside its host, on the host's ground and in its frame.
         const host = this.pieces.find((h) => h.kind === piece.site!.in)?.base;
         if (!host) continue;
-        const center = new THREE.Vector3(piece.site.x, 0, piece.site.z).applyQuaternion(host.quat).add(host.center);
+        const center = new THREE.Vector3(piece.site.x, piece.site.y ?? 0, piece.site.z).applyQuaternion(host.quat).add(host.center);
         piece.base = { center, quat: host.quat.clone() };
         piece.fit?.(center, piece.base.quat);
         continue;
@@ -784,13 +787,14 @@ export class WorldProps {
 
   /** Put every piece where its base, presence and era visibility say; cheap enough per frame. */
   private apply(): void {
-    const pads: Pad[] = [];
+    const pads: (Pad & { shown: number })[] = [];
     for (const piece of this.pieces) {
       if (!piece.base) continue;
       const k = this.amount(piece);
       if (piece.creature) piece.creature.setPresence(k);
-      if (piece.pad && pads.length < MAX_PADS && k > 0.001) {
+      if (piece.pad && k > 0.001) {
         pads.push({
+          shown: k,
           x: piece.base.center.x,
           z: piece.base.center.z,
           radius: (piece.padRadius ?? piece.footprint[0]?.r ?? 20) * k,
@@ -817,7 +821,7 @@ export class WorldProps {
         piece.labelObj.position.copy(o.position).y += piece.label.height * o.scale.y;
       }
     }
-    this.desert.setPads(pads);
+    this.desert.setPads(foremostPads(pads));
     const cp = this.citadelPiece;
     const ck = cp?.base ? this.amount(cp) : 0;
     this.desert.setDesertPatch(
@@ -883,6 +887,11 @@ export class WorldProps {
     return this.res.eras[i]?.id ?? null;
   }
 
+  /** Whether scenes may flash and lurch: not for whoever has asked their machine for less motion. */
+  setMotion(full: boolean): void {
+    this.veterans.gentle = !full;
+  }
+
   /** `settled`: the camera is at rest (not riding to an event), so scenes that play from the viewer's arrival can begin. */
   update(time: number, dt: number, focusT: number, viewportHeight: number, pixelRatio: number, settled = true): void {
     const era = this.focusEra(focusT);
@@ -907,7 +916,7 @@ export class WorldProps {
     this.harvester.update(time, dt, this.dust, this.spice);
     this.fleet.update(time, dt, this.dust, this.exhaust);
     this.storm.update(time, dt, this.dust);
-    this.breach.update(dt, this.dust, this.spice, this.smoke, this.arrivedAt(this.breachPiece, focusT, settled));
+    this.breach.update(time, dt, this.dust, this.spice, this.smoke, this.arrivedAt(this.breachPiece, focusT, settled));
     if (this.wrapped.get(this.thumper.group)?.visible) this.thumper.update(time, this.dust);
     this.walk.update(time);
     this.river.update(time);
@@ -924,9 +933,10 @@ export class WorldProps {
     this.shield.update(time, dt, this.arrivedAt(this.shieldPiece, focusT, settled));
     this.crossing.update(time, dt, this.dust, this.arrivedAt(this.crossingPiece, focusT, settled));
     this.band.update(time);
-    this.raid.update(time, dt, this.smoke, this.spice);
+    this.raid.update(time, dt, this.smoke, this.spice, this.dust, this.exhaust, this.arrivedAt(this.raidPiece, focusT, settled));
     // The band of Fremen is not coming home while the sietch burns.
     this.sietch.band.group.visible = !this.raidPiece || this.amount(this.raidPiece) < 0.5;
+    this.veterans.update(time, dt, this.dust, this.smoke, this.exhaust, this.arrivedAt(this.veteransPiece, focusT, settled));
     this.run.update(time, dt, this.dust);
     this.wedding.update(time);
     this.godEmperor.update(time);

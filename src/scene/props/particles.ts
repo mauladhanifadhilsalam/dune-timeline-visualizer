@@ -81,8 +81,9 @@ const cloudFragment = /* glsl */ `
     float billow = air_n2(q * 2.2 + vSeed * 91.0) * 0.62 + air_n2(q * 5.1 + vSeed * 37.0 + vAge) * 0.38;
     float thick = (1.0 - r2) * 1.25 - (1.0 - billow) * (0.72 + 0.4 * vAge);
     float a = smoothstep(0.0, 0.62, thick) * vAlpha * uOpacity;
-    // Thinner toward the ground: how high this bit of the puff is over the sand under it.
-    a *= smoothstep(-0.12, 0.55, (vOver.x + p.y * vOver.y) / max(vOver.y, 0.01) + 0.25);
+    // Thinner toward the ground, and gone where it meets it, or the sand would cut it off in a line:
+    // how high this bit of the puff is over the sand under it.
+    a *= smoothstep(0.0, 0.62, (vOver.x + p.y * vOver.y) / max(vOver.y, 0.01));
     if (a < 0.003) discard;
     vec3 n = normalize(uCamRight * p.x + uCamUp * p.y - normalize(vRay) * sqrt(1.0 - r2) + (billow - 0.5) * 0.9 * uCamUp);
     float facing = dot(n, uSunDir) * 0.5 + 0.5;

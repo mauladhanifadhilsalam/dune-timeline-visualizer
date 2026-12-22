@@ -107,6 +107,11 @@ export class WormCharge {
     return this.heads[w].group.position;
   }
 
+  /** Whether the `w`th worm has broken into the camp. */
+  hasStruck(w: number): boolean {
+    return this.runs[w]?.struck ?? false;
+  }
+
   /** Back to before the charge: every worm under the sand at its start. */
   reset(): void {
     for (const r of this.runs) r.struck = false;

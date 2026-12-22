@@ -39,6 +39,18 @@ const warp = (u: number) => 0.3 * u + 0.7 * u * u * u * u * u;
 
 /** How many flattened pads the terrain shader supports at once. */
 export const MAX_PADS = 4;
+
+/**
+ * Which pads to level when more are wanted than the shader takes, as on a ride between crowded
+ * events: those most fully there, so a scene on its way out never holds the ground of the one
+ * being looked at. In the order given, which is the order they are laid over each other.
+ */
+export function foremostPads<T extends { shown: number }>(wanted: readonly T[]): T[] {
+  if (wanted.length <= MAX_PADS) return [...wanted];
+  const kept = new Set([...wanted].sort((a, b) => b.shown - a.shown).slice(0, MAX_PADS));
+  return wanted.filter((p) => kept.has(p));
+}
+
 /** Points in the river course the terrain carves (a polyline sampled from a smooth curve). */
 export const RIVER_POINTS = 16;
 /**
@@ -960,4 +972,9 @@ export function createDesert(path: GoldenPath): Desert {
       moonFill.intensity = p.fillIntensity;
     },
   };
+}
+
+/** How high the sand lies `d` from the middle of a pad that levels it to `level`; as the terrain shader draws it. */
+export function levelled(sand: number, d: number, radius: number, level: number): number {
+  return level + (sand - level) * smoothstep(radius * 0.72, radius, d);
 }

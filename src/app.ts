@@ -1243,6 +1243,7 @@ export function createApp(): void {
   const syncMotion = () => {
     pathMesh.setFlow(!reducedMotion.matches);
     desert.setWind(!reducedMotion.matches);
+    props.setMotion(!reducedMotion.matches);
   };
   syncMotion();
   reducedMotion.addEventListener('change', syncMotion);

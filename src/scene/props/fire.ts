@@ -56,21 +56,22 @@ function flames(spots: readonly FireSpot[]): THREE.InstancedMesh {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1.5).translate(0, 0.75, 0), mat, spots.length);
-  const m = new THREE.Matrix4();
-  spots.forEach((s, i) => mesh.setMatrixAt(i, m.makeScale(s.size * 1.5, s.size * 1.5, s.size * 1.5).setPosition(s.x, s.y - s.size * 0.45, s.z)));
-  return mesh;
+  return new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1.5).translate(0, 0.75, 0), mat, spots.length);
 }
 
 /**
- * Fires burning at fixed spots: flames and a flickering glow at each, a column of dark smoke rising from it
- * and leaning downwind, and embers thrown up. Cheap: a sprite and a sheet per fire, and particles from the
- * scene's shared systems.
+ * Fires burning at a few spots: flames and a flickering glow at each, a column of dark smoke rising from it
+ * and leaning downwind, and embers thrown up. All alight from the start, unless `burn` says otherwise.
+ * Cheap: a sprite and a sheet per fire, and particles from the scene's shared systems.
  */
 export class Fires {
   readonly group = new THREE.Group();
   private readonly glows: THREE.Sprite[] = [];
+  private readonly sheets: THREE.InstancedMesh;
+  /** How fiercely each burns: 0 out, 1 full. */
+  private readonly heat: number[];
   private readonly tmp = new THREE.Vector3();
+  private readonly m = new THREE.Matrix4();
   private debt = 0;
 
   constructor(
@@ -92,16 +93,42 @@ export class Fires {
       this.glows.push(g);
       this.group.add(g);
     }
-    this.group.add(flames(spots));
+    this.sheets = flames(spots);
+    this.sheets.frustumCulled = false;
+    this.heat = spots.map(() => 1);
+    spots.forEach((_, i) => this.lay(i));
+    this.group.add(this.sheets);
+  }
+
+  private lay(i: number): void {
+    const s = this.spots[i];
+    const k = s.size * 1.5 * this.heat[i];
+    this.sheets.setMatrixAt(i, this.m.makeScale(k, k, k).setPosition(s.x, s.y - s.size * 0.45, s.z));
+    this.sheets.instanceMatrix.needsUpdate = true;
+    this.glows[i].visible = k > 0.01;
+    this.glows[i].position.set(s.x, s.y, s.z);
+  }
+
+  /** Sets how fiercely the `i`th burns, 0 (out) to 1, and where, if what is on fire has moved. */
+  burn(i: number, heat: number, at?: THREE.Vector3): void {
+    if (at) {
+      this.spots[i].x = at.x;
+      this.spots[i].y = at.y;
+      this.spots[i].z = at.z;
+    } else if (heat === this.heat[i]) return;
+    this.heat[i] = heat;
+    this.lay(i);
   }
 
   update(time: number, dt: number, smoke: Particles, embers: Particles): void {
     if (!this.group.visible) return;
-    this.spots.forEach((s, i) => this.glows[i].scale.setScalar(s.size * (1.6 + 0.25 * Math.sin(time * 7 + i * 1.9) + 0.15 * Math.sin(time * 19 + i))));
+    this.spots.forEach((s, i) => this.glows[i].scale.setScalar(s.size * this.heat[i] * (1.6 + 0.25 * Math.sin(time * 7 + i * 1.9) + 0.15 * Math.sin(time * 19 + i))));
     this.debt += dt * this.rate;
     while (this.debt >= 1) {
       this.debt -= 1;
-      const s = this.spots[Math.floor(Math.random() * this.spots.length)];
+      const i = Math.floor(Math.random() * this.spots.length);
+      if (Math.random() > this.heat[i]) continue;
+      const s = this.spots[i];
       const p = this.group.localToWorld(this.tmp.set(s.x + (Math.random() - 0.5) * s.size, s.y + s.size * 0.3, s.z + (Math.random() - 0.5) * s.size));
       // Smoke climbs and drifts with the wind (local +X, along the path, as the banners fly).
       smoke.emit(p.x, p.y, p.z, 2 + Math.random() * 3, 7 + Math.random() * 6, (Math.random() - 0.5) * 2, 7 + Math.random() * 5, s.size * (3.2 + Math.random() * 2.4));
