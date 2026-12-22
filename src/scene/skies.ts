@@ -16,7 +16,7 @@ export interface SkyPalette {
   hemi: number;
   sun: THREE.Color;
   sunIntensity: number;
-  /** The cool fill from the moons' side. */
+  /** The cool fill from across the view, opposite the sun. */
   fill: THREE.Color;
   fillIntensity: number;
 }
@@ -60,36 +60,36 @@ export const SKIES: Record<SkyName, SkyPalette> = {
     sunGlow: '#ff9a52',
     fog: '#6a3f45',
     hemi: ['#8c7bb3', '#5a3322', 0.95],
-    sun: ['#ffad70', 2.6],
-    fill: ['#9a96cf', 0.95],
+    sun: ['#ffad70', 4.0],
+    fill: ['#9a96cf', 1.1],
   }),
   /**
-   * Leto II's green Arrakis: rain and open water, so the dust is gone from the air and a damp olive
+   * Leto II's green Arrakis: rain and open water, so the dust is gone from the air and a damp green
    * haze hangs over the forest instead, under a softer, yellower sun.
    */
   green: palette({
     zenith: '#060a0e',
-    mid: '#1d2b2e',
-    horizon: '#717a52',
+    mid: '#1f343a',
+    horizon: '#74866f',
     sunGlow: '#e2aa5a',
-    fog: '#4d5a45',
+    fog: '#465a4e',
     hemi: ['#93a69c', '#2e3a22', 1.15],
-    sun: ['#ffcb8c', 2.35],
-    fill: ['#9fb0c0', 0.95],
+    sun: ['#ffcb8c', 3.5],
+    fill: ['#9fb0c0', 1.1],
   }),
   /**
    * Rakis burning under the Honored Matres' attack: smoke over the whole sky, the sun a red coal
    * through it, the ground lit from below by fire.
    */
   burning: palette({
-    zenith: '#0b0405',
-    mid: '#2d0f0c',
-    horizon: '#9c3519',
-    sunGlow: '#ff5a1e',
-    fog: '#4c1e16',
-    hemi: ['#8c4a38', '#4a170a', 1.0],
-    sun: ['#ff7438', 2.3],
-    fill: ['#94606a', 0.65],
+    zenith: '#0a0507',
+    mid: '#26120f',
+    horizon: '#8f4026',
+    sunGlow: '#ff7030',
+    fog: '#43231c',
+    hemi: ['#86594e', '#42190d', 1.0],
+    sun: ['#ff945a', 3.4],
+    fill: ['#84707c', 0.85],
   }),
   /**
    * Chapterhouse: the Bene Gesserit's own world, far from Arrakis, its new desert only just
@@ -102,7 +102,7 @@ export const SKIES: Record<SkyName, SkyPalette> = {
     sunGlow: '#d4b09c',
     fog: '#4a5063',
     hemi: ['#8f9dc9', '#3a3431', 1.1],
-    sun: ['#ffe2c4', 2.3],
+    sun: ['#ffe2c4', 3.4],
     fill: ['#9cace0', 1.0],
   }),
 };

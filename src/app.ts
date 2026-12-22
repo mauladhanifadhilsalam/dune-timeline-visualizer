@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CONTRADICTIONS, ERAS, EVENTS, LIFELINES, NOVELS } from './data';
 import type { Category, Certainty, Mode, NovelId, Reckoning } from './data/types';
 import { createDesert } from './scene/desert';
-import { defaultEye, eventDistance } from './scene/framing';
+import { defaultEye, eventDistance, viewHeading } from './scene/framing';
 import { Pace } from './scene/pace';
 import { SkyLight } from './scene/skies';
 import { ArrakisMap } from './scene/map/arrakis-map';
@@ -1238,6 +1238,7 @@ export function createApp(): void {
   let elapsed = 0;
   const followPrev = new THREE.Vector3();
   const followNext = new THREE.Vector3();
+  const lightFrame = path.frameAt(0);
 
   const syncMotion = () => {
     pathMesh.setFlow(!reducedMotion.matches);
@@ -1317,6 +1318,9 @@ export function createApp(): void {
     layer.update(world.camera, elapsed, world.width, world.height, blockedRects(), t);
     props.update(elapsed, dt, t, world.height, world.pixelRatio, !world.isFlying());
     pathMesh.tick(elapsed);
+    path.frameAt(t, lightFrame);
+    // (At once for whoever asks for less motion, rather than sweeping the shadows round.)
+    desert.turnLight(viewHeading(lightFrame.side.multiplyScalar(CAMERA_SIDE), lightFrame.tangent), reducedMotion.matches ? 1 : dt);
     desert.tick(elapsed, world.controls.target, world.camera.position, world.pixelRatio);
     if (skyLight.update(dt, t)) {
       desert.setSky(skyLight.current);

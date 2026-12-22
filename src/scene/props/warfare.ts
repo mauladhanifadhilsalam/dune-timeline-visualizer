@@ -182,10 +182,12 @@ export class StormFront {
       vertexShader: /* glsl */ `
         varying vec2 vUv;
         varying vec3 vRay;
+        varying vec3 vNormalW;
         void main() {
           vUv = uv;
           vec4 wp = modelMatrix * vec4(position, 1.0);
           vRay = wp.xyz - cameraPosition;
+          vNormalW = mat3(modelMatrix) * normal;
           gl_Position = projectionMatrix * viewMatrix * wp;
         }`,
       fragmentShader: /* glsl */ `
@@ -194,6 +196,7 @@ export class StormFront {
         uniform float uWhere;
         varying vec2 vUv;
         varying vec3 vRay;
+        varying vec3 vNormalW;
         float billows(vec2 p) {
           float s = 0.0, a = 0.5;
           for (int i = 0; i < 5; i++) { s += a * abs(air_n2(p) * 2.0 - 1.0); p = p * 2.03 + 7.1; a *= 0.52; }
@@ -207,6 +210,8 @@ export class StormFront {
           float a = (1.0 - smoothstep(0.56, 0.86, top)) * smoothstep(0.0, 0.16, vUv.x) * (1.0 - smoothstep(0.84, 1.0, vUv.x));
           if (a < 0.01) discard;
           vec3 ray = normalize(vRay);
+          // Seen along its length, from the desert behind, it thins out rather than ending in a line.
+          a *= smoothstep(0.02, 0.42, abs(dot(normalize(vNormalW), normalize(vec3(ray.x, 0.0, ray.z)))) + (b - 0.7) * 0.3);
           float sun = max(dot(ray, uSunDir), 0.0);
           // Dark in the folds, tawny on the swells; its thin crest and the place before the sun glow.
           vec3 col = mix(vec3(0.05, 0.022, 0.016), vec3(0.4, 0.19, 0.1), smoothstep(0.35, 0.95, b) * (0.45 + 0.55 * vUv.y));

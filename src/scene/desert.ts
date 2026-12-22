@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { AIR_GLSL, SUN_DIR, air, breathe, setAir } from './air';
+import { AIR_GLSL, SUN_DIR, air, breathe, setAir, turnSun } from './air';
 import { fbm, rng } from './noise';
 import { GoldenPath, PATH_HALF_X, pathZ } from './path';
 import { SKIES, type SkyPalette } from './skies';
@@ -491,12 +491,12 @@ const skyFragment = /* glsl */ `
       // Long bars of dust lying in the evening air, lit from below by the sun.
       vec3 q = vec3(d.x, y * 9.0, d.z) * 2.6 + vec3(uAirTime * 0.006, 0.0, 0.0);
       float bar = smoothstep(0.48, 0.8, wisps(q)) * smoothstep(0.015, 0.07, y) * (1.0 - smoothstep(0.16, 0.42, y));
-      col = mix(col, uSkyHorizon * 1.05 + uSkyGlow * (0.1 + 0.75 * pow(sunAmt, 4.0)), bar * 0.5);
+      col = mix(col, uSkyHorizon * 1.05 + uSkyGlow * (0.3 + 0.6 * pow(sunAmt, 4.0)), bar * 0.5);
       // Above them, high thin cloud drawn out by the wind.
       vec2 hi = d.xz / (y + 0.16);
       float cirrus = air_n2(hi * vec2(1.1, 3.4) + air_n2(hi * 1.6) * 1.8 + uAirTime * 0.004);
       cirrus = smoothstep(0.56, 0.95, cirrus) * smoothstep(0.1, 0.26, y) * (1.0 - smoothstep(0.36, 0.66, y));
-      col += (uSkyHorizon * 0.32 + uSkyGlow * 0.2 * pow(sunAmt, 2.0)) * cirrus;
+      col += (uSkyHorizon * 0.32 + uSkyGlow * (0.17 + 0.15 * pow(sunAmt, 2.0))) * cirrus;
       // The galaxy, a pale river over the night side of the sky.
       float band = abs(dot(d, normalize(vec3(0.62, 0.36, -0.7))));
       float river = exp(-band * band * 26.0) * smoothstep(0.16, 0.6, y);
@@ -764,6 +764,8 @@ export interface Desert {
   setSpice: (level: number) => void;
   /** 0..1 each: how much of the green and scorched bands show, given where the camera is in time. */
   setEcologyVisibility: (green: number, scorch: number) => void;
+  /** Turn the sun, over a couple of seconds, to stand beside a view looking along `heading`. */
+  turnLight: (heading: number, dt: number) => void;
   /** Whether the sun casts shadows. */
   setShadows: (on: boolean) => void;
   /** Colour the sky and the lights (the haze is the scene's fog, which the world holds). */
@@ -772,13 +774,16 @@ export interface Desert {
   setSightlines: (lines: Sightline[]) => void;
 }
 
+/** The cool light on the near side of things comes over the viewer's right shoulder, across from the sun. */
+const FILL_ASIDE = Math.PI * 1.2;
+
 /** Half the width of the ground the sun's shadows are drawn on, and how far ahead of the eye's focus it lies. */
 const SHADOW_HALF = 420;
 const SHADOW_AHEAD = 190;
 
 /**
- * Shadows from the setting sun. It stands about nine degrees up, so they run six times as long as
- * what casts them is high, toward the viewer, and tie each thing to the sand it stands on. Seen
+ * Shadows from the setting sun. It stands fourteen degrees up, so they run four times as long as
+ * what casts them is high, across the view, and tie each thing to the sand it stands on. Seen
  * from the sun the ground is a thin strip, so the map is wide and shallow.
  */
 function castFrom(sun: THREE.DirectionalLight): void {
@@ -832,12 +837,10 @@ export function createDesert(path: GoldenPath): Desert {
   const hemi = new THREE.HemisphereLight(dusk.hemiSky, dusk.hemiGround, dusk.hemi);
   group.add(hemi);
   const sun = new THREE.DirectionalLight(dusk.sun, dusk.sunIntensity);
-  sun.position.copy(SUN_DIR).multiplyScalar(1000);
   group.add(sun, sun.target);
   castFrom(sun);
-  // Cool fill from the moons' side so slip faces are not black.
+  // Cool fill from across the view so slip faces are not black. Both lights are placed by `turnLight`.
   const moonFill = new THREE.DirectionalLight(dusk.fill, dusk.fillIntensity);
-  moonFill.position.set(0.6, 0.5, 0.7).multiplyScalar(1000);
   group.add(moonFill);
 
   const sand = buildSand();
@@ -853,9 +856,18 @@ export function createDesert(path: GoldenPath): Desert {
   let wind = true;
   let windTime = 0;
   let last = 0;
+  let heading: number | null = null;
 
   return {
     group,
+    turnLight(to, dt) {
+      const off = heading === null ? 0 : Math.atan2(Math.sin(to - heading), Math.cos(to - heading));
+      if (heading !== null && Math.abs(off) < 1e-4) return;
+      heading = heading === null ? to : heading + off * Math.min(dt * 1.6, 1);
+      turnSun(heading);
+      const behind = heading + FILL_ASIDE;
+      moonFill.position.set(Math.sin(behind), 0.55, Math.cos(behind)).multiplyScalar(1000);
+    },
     setShadows(on) {
       sun.castShadow = on;
     },

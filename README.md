@@ -129,9 +129,14 @@ npm run e2e       # browser tests against the build (see Tests below)
   So does the light, always the same low dusk sun but tinted by what hangs in the air, and turning over a
   couple of seconds as you walk into a new stretch (`src/scene/skies.ts`):
   - dust-orange over Arrakis, violet overhead
-  - a damp olive haze over Leto II's green Arrakis, under a softer, yellower sun
-  - smoke-red, the sun a coal, as Rakis burns
+  - a damp green haze over Leto II's Arrakis, under a softer, yellower sun
+  - smoke-red, the ground lit by fire, as Rakis burns
   - colder and paler on Chapterhouse, the Bene Gesserit's own world
+
+  The path winds through more than a hundred degrees, so the sun keeps its place beside the view rather than in
+  the world: low, on the left, just behind your shoulder at every event. What faces you is lit and rounded
+  instead of standing dark against the glare. Turn left from any event and there it is (`turnSun` in
+  `src/scene/air.ts`).
 
   Everything stands in that one sky (`src/scene/air.ts`): distance fades into its colour in the direction you
   are looking, metal and water reflect it, dust and smoke are lit by it, and the low sun throws long shadows

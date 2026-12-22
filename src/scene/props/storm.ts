@@ -48,9 +48,13 @@ const fragment = /* glsl */ `
     float a = (1.0 - smoothstep(0.6, 0.86, top)) * smoothstep(0.0, 0.62, face + (b - 0.72) * 0.9) * uOpacity;
     if (a < 0.01) discard;
     float sun = max(dot(ray, uSunDir), 0.0);
-    // Dark in the folds and at the foot, tawny on the swells, its thin crest lit from behind.
+    vec3 out_ = normalize(vNormalW) * -sign(dot(vNormalW, ray));
+    // Which swells the low sun catches: those on its side, and the far side is left black.
+    float lit = smoothstep(-0.25, 0.85, dot(out_, uSunDir) + (b - 0.74) * 1.6);
+    // Dark in the folds and at the foot, tawny on the swells.
     vec3 col = mix(vec3(0.035, 0.015, 0.011), vec3(0.3, 0.125, 0.062), smoothstep(0.4, 0.95, b) * (0.3 + 0.7 * h));
-    col *= 0.78 + 0.44 * streak;
+    col *= (0.78 + 0.44 * streak) * (0.5 + 0.75 * lit);
+    col += uSunLight * vec3(0.085, 0.045, 0.024) * lit * smoothstep(0.55, 0.95, b) * (0.25 + 0.75 * h);
     col += uSkyGlow * (0.13 * pow(sun, 6.0) * smoothstep(0.55, 0.95, b) * h + 0.5 * pow(sun, 80.0));
     col += uSkyHorizon * 0.22 * smoothstep(0.45, 0.8, top) * a;
     // Its own weather: it takes only a light haze with distance, more of it at the foot.

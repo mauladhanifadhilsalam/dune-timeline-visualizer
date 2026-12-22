@@ -2,8 +2,16 @@ import * as THREE from 'three';
 import { rng } from './noise';
 import { SKIES, type SkyPalette } from './skies';
 
-/** Low dusk sun. Arrakis orbits Canopus; this is it, setting. */
-export const SUN_DIR = new THREE.Vector3(-0.55, 0.16, -0.82).normalize();
+/**
+ * Where the sun stands beside an event's view: how far round to the left of it, and how high, in
+ * radians. Just behind the viewer's shoulder, so that it lights the near side of things and rounds
+ * them; ahead of the view it would leave every model a dark shape against its own glare.
+ */
+const SUN_ASIDE = (102 * Math.PI) / 180;
+const SUN_HEIGHT = (14 * Math.PI) / 180;
+
+/** The way to the low dusk sun. Arrakis orbits Canopus; this is it, setting. `turnSun` turns it. */
+export const SUN_DIR = new THREE.Vector3(-1, 0.25, 0).normalize();
 
 /**
  * Random numbers for the shaders' noise, looked up rather than worked out: the ground, the sky and
@@ -46,6 +54,17 @@ export const air = {
   uNoise: { value: noiseTable() },
 };
 
+/**
+ * Stand the sun beside a view that looks along `heading` (radians, from +z toward +x). The path
+ * winds through more than a hundred degrees, so a sun fixed in the world would light one stretch of
+ * the story from the side and the next from straight behind.
+ */
+export function turnSun(heading: number): void {
+  const a = heading + SUN_ASIDE;
+  SUN_DIR.set(Math.sin(a) * Math.cos(SUN_HEIGHT), Math.sin(SUN_HEIGHT), Math.cos(a) * Math.cos(SUN_HEIGHT));
+  air.uSunDir.value.copy(SUN_DIR);
+}
+
 /** Colour the air for a stretch of the story. */
 export function setAir(p: SkyPalette): void {
   air.uSkyZenith.value.copy(p.zenith);
@@ -75,9 +94,12 @@ export const AIR_GLSL = /* glsl */ `
   uniform highp sampler2D uNoise;
   // How far toward the sun a direction looks, as warmth in the dust along it.
   float sunward(vec3 d) { return pow(max(dot(d, uSunDir), 0.0), 6.0); }
-  // Along the ground the sky's horizon and the haze meet, so the desert has no hard edge.
+  // Along the ground the sky's horizon and the haze meet, so the desert has no hard edge. The whole
+  // of the sun's side is warm with it, and the side away from it falls into dusk.
   vec3 hazeAt(vec3 d) {
-    return mix(uSkyHaze, uSkyHorizon, 0.62) + uSkyGlow * sunward(d) * 0.42;
+    float side = 0.5 + 0.5 * dot(d.xz, uSunDir.xz);
+    side *= side;
+    return mix(uSkyHaze, uSkyHorizon, 0.62) * (0.68 + 0.3 * side) + uSkyGlow * (sunward(d) * 0.42 + side * 0.55);
   }
   // The dust between the eye and something nearer: the first of it is dull and only the full depth
   // of it glows, so what stands in the middle distance keeps its shape against the sun.

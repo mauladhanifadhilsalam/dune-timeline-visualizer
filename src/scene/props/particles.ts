@@ -89,7 +89,7 @@ const cloudFragment = /* glsl */ `
     float through = pow(max(dot(normalize(vRay), uSunDir), 0.0), 5.0) * (1.0 - smoothstep(0.1, 0.9, thick));
     // Light that has bounced about inside a cloud loses some of its colour.
     vec3 sun = mix(uSunLight, vec3(dot(uSunLight, vec3(0.35, 0.5, 0.15))), 0.45);
-    vec3 light = sun * (0.07 + 0.3 * facing * facing + 0.55 * through) + mix(uSkyHaze, uSkyHorizon, n.y * 0.5 + 0.5) * 1.15;
+    vec3 light = sun * (0.03 + 0.2 * facing * facing + 0.4 * through) + mix(uSkyHaze, uSkyHorizon, n.y * 0.5 + 0.5) * 1.15;
     vec3 col = uColor * light;
     float far = 1.0 - exp(-uHaze * uHaze * dot(vRay, vRay));
     gl_FragColor = vec4(mix(col, veil(normalize(vRay), far), far), a);

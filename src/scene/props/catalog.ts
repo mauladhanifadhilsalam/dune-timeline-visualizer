@@ -378,6 +378,8 @@ export const SET_PIECES: SetPiece[] = [
     // Behind Chapterhouse's young worms: its smoke reads from far off.
     lateral: 280,
     footprint: [{ x: 0, z: 0, r: 120 }],
+    pad: { tint: '#1d1512', amount: 0.9 },
+    padRadius: 140,
     label: { title: 'Rakis burning', sub: 'the Honored Matres destroy it', height: 40 },
     note: 'Rakis destroyed by the Honored Matres: the city of Keen in ruins and burning, their attack ships passing low over it, and the planet left fused glass.',
   },

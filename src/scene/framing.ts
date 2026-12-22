@@ -4,6 +4,9 @@ import * as THREE from 'three';
 export const FOV = 50;
 
 const UP = new THREE.Vector3(0, 1, 0);
+/** How far back across the path the camera stands, and how far behind the event, for each unit away. */
+const BACK = 0.86;
+const BEHIND = 0.2;
 
 /**
  * How far back the camera stands from an event: far enough to see the neighbours on either side,
@@ -27,7 +30,12 @@ export function defaultEye(
 ): THREE.Vector3 {
   return out
     .copy(target)
-    .addScaledVector(toCamera, d * 0.86)
+    .addScaledVector(toCamera, d * BACK)
     .addScaledVector(UP, d * 0.2)
-    .addScaledVector(tangent, -d * 0.2);
+    .addScaledVector(tangent, -d * BEHIND);
+}
+
+/** Which way that view looks along the ground: radians from +z toward +x. */
+export function viewHeading(toCamera: THREE.Vector3, tangent: THREE.Vector3): number {
+  return Math.atan2(tangent.x * BEHIND - toCamera.x * BACK, tangent.z * BEHIND - toCamera.z * BACK);
 }
