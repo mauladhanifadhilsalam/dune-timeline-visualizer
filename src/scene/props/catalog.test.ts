@@ -62,6 +62,21 @@ describe('set pieces', () => {
     }
   });
 
+  it('last, when they do, from their own event through a later one of the same era', () => {
+    const ids = EVENTS.map((e) => e.id);
+    for (const p of SET_PIECES.filter((x) => x.through)) {
+      expect(p.moment, p.kind).toBeDefined();
+      expect(ids.indexOf(p.through!), p.kind).toBeGreaterThan(ids.indexOf(p.event));
+    }
+  });
+
+  it('show something at every moment of Dune Messiah told on the page', () => {
+    // The peak of Paul's reign once stood empty between the stone burner and his walk into the desert.
+    const told = EVENTS.filter((e) => e.novel === 'messiah' && e.mode === 'depicted');
+    expect(told.length).toBeGreaterThan(6);
+    for (const e of told) expect(SET_PIECES.some((p) => p.event === e.id), e.id).toBe(true);
+  });
+
   it('give every worm its swimming parameters', () => {
     for (const p of SET_PIECES.filter((x) => x.kind === 'worm')) expect(p.worm).toBeDefined();
   });

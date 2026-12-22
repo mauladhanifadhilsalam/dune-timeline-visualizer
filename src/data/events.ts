@@ -518,7 +518,43 @@ export const EVENTS: TimelineEvent[] = [
     summary:
       "A Tleilaxu Face Dancer (Scytale), a Guild Navigator (Edric), Reverend Mother Mohiam and Irulan plot together. The Navigator's presence hides them from Paul's prescience. Their gift is a ghola of Duncan Idaho, called Hayt, conditioned to kill the Emperor.",
     people: ['Scytale', 'Edric', 'Gaius Helen Mohiam', 'Irulan', 'Hayt'],
+    quote: { text: 'Belief can be manipulated. Only knowledge is dangerous.', by: 'Scytale' },
     dateNote: 'Twelve years into the reign. Herbert gives the interval, not the year.',
+  },
+  {
+    id: 'court-of-muaddib',
+    title: "The court of Muad'Dib: a gift from the Guild",
+    year: 10205,
+    shift: true,
+    certainty: 'derived',
+    mode: 'depicted',
+    novel: 'messiah',
+    category: 'politics',
+    importance: 2,
+    summary:
+      'The Emperor receives the Guild\'s ambassador, Edric, who comes into the hall in a tank of orange gas and makes him a present: Hayt, a ghola grown from the dead flesh of Duncan Idaho, the friend who died to save him. Alia watches from a spyhole. Paul takes him for a weapon, and keeps him.',
+    people: ['Paul Atreides', 'Edric', 'Hayt', 'Alia Atreides', 'Chani', 'Irulan', 'Stilgar', 'Korba'],
+    quote: {
+      text: 'There exists a limit to the force even the most powerful may apply without destroying themselves.',
+      by: "Muad'Dib on law",
+    },
+    places: ['arrakeen'],
+  },
+  {
+    id: 'alias-temple',
+    title: "The pilgrims at Alia's temple",
+    year: 10205,
+    shift: true,
+    certainty: 'derived',
+    mode: 'depicted',
+    novel: 'messiah',
+    category: 'orders',
+    importance: 2,
+    summary:
+      "Pilgrims pour into Arrakeen to be near a living god. His sister, still in her teens, leads their rite. Paul goes to watch, and is moved against his will: this is the faith in him that has killed billions, and that he can no longer stop.",
+    people: ['Alia Atreides', 'Paul Atreides'],
+    quote: { text: '… rulers are notoriously cynical where religions are concerned.', by: 'Edric, to Paul' },
+    places: ['arrakeen'],
   },
   {
     id: 'stone-burner',
@@ -533,6 +569,7 @@ export const EVENTS: TimelineEvent[] = [
     summary:
       'A forbidden atomic stone burner blinds Paul and everyone near him. He keeps "seeing" through prescience, which to the Fremen is proof of godhood, and to Paul a trap tightening.',
     people: ['Paul Atreides'],
+    quote: { text: 'Accepting prescience, you fill your being with concepts repugnant to the intellect.', by: 'Paul' },
   },
   {
     id: 'twins-born',
@@ -548,6 +585,7 @@ export const EVENTS: TimelineEvent[] = [
     summary:
       "Chani, secretly fed contraceptives by Irulan for years, dies giving birth. Paul's vision had shown him one child; there are two, and the future goes dark to him. Both twins are pre-born like Alia.",
     people: ['Chani', 'Leto II', 'Ghanima', 'Paul Atreides', 'Irulan'],
+    places: ['sietch-tabr'],
   },
   {
     id: 'hayt-remembers',
@@ -562,6 +600,7 @@ export const EVENTS: TimelineEvent[] = [
     summary:
       "Hayt's conditioning was set to fire when Paul grieved for Chani: kill the Emperor. Instead the conflict breaks open the dead man's memories, and Duncan Idaho is himself again.",
     people: ['Hayt', 'Duncan Idaho', 'Paul Atreides', 'Scytale'],
+    places: ['sietch-tabr'],
   },
   {
     id: 'paul-walks-desert',
@@ -576,6 +615,7 @@ export const EVENTS: TimelineEvent[] = [
     summary:
       'Blind, and now without vision too, Paul follows Fremen custom for the blind and walks alone into the deep desert, leaving the empire to Alia as regent.',
     people: ['Paul Atreides', 'Alia Atreides'],
+    quote: { text: 'Eternity takes back its own.', by: 'Paul' },
   },
   {
     id: 'alia-regency',

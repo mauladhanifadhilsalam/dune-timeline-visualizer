@@ -1,4 +1,6 @@
 import { CAMP_PAD } from './camp';
+import { CHAMBER_RAISE, LEDGE } from './chamber';
+import { COURT_RAISE } from './court';
 import { CROSSING_ROCK } from './crossing';
 import { RIVER_FOOTPRINT } from './river';
 import { RAID_FOOTPRINT, RAID_PAD } from './raid';
@@ -48,7 +50,12 @@ export type PieceKind =
   | 'shield-dome'
   | 'desert-crossing'
   | 'fremen-band'
-  | 'stone-burner';
+  | 'stone-burner'
+  | 'conspiracy'
+  | 'throne-hall'
+  | 'temple-rite'
+  | 'birth-chamber'
+  | 'hayt-wakes';
 
 export interface SetPiece {
   kind: PieceKind;
@@ -65,6 +72,8 @@ export interface SetPiece {
    * own (inside its eras), so the many scenes of a crowded novel need not all fit at once.
    */
   moment?: number;
+  /** A moment that lasts: shown on through every event from its own to this later one. */
+  through?: string;
   /**
    * Stands inside another piece rather than on ground of its own: in the frame of the first piece
    * of this kind, at this offset, and is not placed. Its footprint is the ground it uses there.
@@ -97,6 +106,8 @@ export interface SetPiece {
   /** For things in the sky: height above the path. */
   lift?: number;
   footprint: Circle[];
+  /** How far over the ground what is to be seen of it stands, when it has a foot of its own to stand on. */
+  raise?: number;
   /** A flattened, tinted disc of ground under it (city, spice field). */
   pad?: { tint: string; amount: number };
   /** Radius of that pad, when it differs from the first footprint circle. */
@@ -105,7 +116,13 @@ export interface SetPiece {
   keepInTrueScale?: boolean;
   worm?: WormOptions;
   /** A name shown on the piece in the scene, `height` units above its base. */
-  label?: { title: string; sub?: string; height: number };
+  label?: {
+    title: string;
+    sub?: string;
+    height: number;
+    /** What is written under the title until the camera comes to the piece's own event, if not `sub`. */
+    before?: string;
+  };
   /** Why it is here, in the books' terms. */
   note: string;
 }
@@ -223,8 +240,8 @@ export const SET_PIECES: SetPiece[] = [
     kind: 'jihad-fleet',
     event: 'muaddib-jihad',
     eras: ['atreides-empire'],
-    // The Jihad setting out, over its first years, rather than through Leto II's childhood too.
-    moment: 3,
+    // The Jihad setting out, over its first years: gone by the time of Dune Messiah, which needs the ground.
+    moment: 2,
     lateral: 190,
     footprint: [
       { x: -70, z: -10, r: 85 },
@@ -244,8 +261,8 @@ export const SET_PIECES: SetPiece[] = [
     pad: { tint: '#7d6a55', amount: 0.4 },
     padRadius: 82,
     // Names on tall buildings sit partway up, where the camera can see them, not on the spire.
-    label: { title: 'The Keep', sub: "seat of Alia's regency", height: 70 },
-    note: "The Keep in Arrakeen, Muad'Dib's fortress, from which Alia rules as regent for the twins.",
+    label: { title: 'The Keep', sub: "seat of Alia's regency", before: "Muad'Dib's seat in Arrakeen", height: 70 },
+    note: "The Keep in Arrakeen, Muad'Dib's fortress while he reigns, from which Alia then rules as regent for the twins.",
   },
   {
     kind: 'preacher',
@@ -571,6 +588,87 @@ export const SET_PIECES: SetPiece[] = [
     padRadius: QUARTER_PAD,
     label: { title: "The veterans' quarter", sub: 'a suburb of Arrakeen', height: 22 },
     note: "The stone burner of Dune Messiah: Paul comes away from Otheym's house, in the suburb of Arrakeen where the Fremen veterans of his Jihad are quartered, and a forbidden atomic goes off in it, a pillar of white fire that burns down into the rock and takes the eyes of everyone near it. The others are left feeling their way about the square; he walks out of it.",
+  },
+  {
+    kind: 'conspiracy',
+    event: 'messiah-conspiracy',
+    eras: ['atreides-empire'],
+    moment: 0,
+    // Up on the dune, over its event's own label.
+    along: -5,
+    lateral: 115,
+    footprint: [{ x: 0, z: 0, r: 30 }],
+    pad: { tint: '#6d6258', amount: 0.6 },
+    padRadius: 44,
+    label: { title: 'Wallach IX', sub: 'four who want an Emperor dead', height: 39 },
+    note: "The conspiracy that opens Dune Messiah, in a bare vault on the Bene Gesserit's world: the Reverend Mother Mohiam, the Princess Irulan, the Tleilaxu Face Dancer Scytale, who wears one face after another, and the Guild Navigator Edric in his tank of orange gas, whose presence hides them from Paul's prescience and whose tank is all the light there is.",
+  },
+  {
+    kind: 'throne-hall',
+    event: 'court-of-muaddib',
+    eras: ['atreides-empire'],
+    moment: 0,
+    hold: 'until the gift has been given',
+    along: 16,
+    lateral: 112,
+    raise: COURT_RAISE,
+    footprint: [
+      { x: 0, z: 0, r: 28 },
+      { x: -28, z: 0, r: 28 },
+      { x: 28, z: 0, r: 28 },
+    ],
+    pad: { tint: '#8d7a66', amount: 0.6 },
+    padRadius: 78,
+    label: { title: "The court of Muad'Dib", sub: 'in the Keep at Arrakeen', height: 52 },
+    note: "Paul enthroned in the great hall of his Keep, on the Lion Throne, with Chani, Irulan, Stilgar and the priest Korba about him, as the Guild's ambassador Edric brings him a gift: the ghola Hayt, in the flesh of the dead Duncan Idaho. Alia watches from a spyhole in the wall.",
+  },
+  {
+    kind: 'temple-rite',
+    event: 'alias-temple',
+    eras: ['atreides-empire'],
+    moment: 0,
+    lateral: 150,
+    // The same temple the Preacher will speak from, and the same plaza.
+    footprint: [
+      { x: 0, z: -45, r: 55 },
+      { x: 0, z: 12, r: 62 },
+    ],
+    pad: { tint: '#b09a78', amount: 0.8 },
+    padRadius: 80,
+    label: { title: "Alia's temple", sub: "and the pilgrims of Muad'Dib", height: 52 },
+    note: "The pilgrims of Muad'Dib in the plaza before Alia's temple in Arrakeen, bowing to his sister as she leads the rite, while he looks down on them from a gallery. Nine years on he will stand on the same steps, as the Preacher, and speak against it.",
+  },
+  {
+    kind: 'birth-chamber',
+    event: 'twins-born',
+    through: 'hayt-remembers',
+    eras: ['atreides-empire'],
+    moment: 0,
+    hold: 'until both children have been born',
+    // Where the room is over its own event's label, and the ledge over the next one's.
+    along: 3,
+    lateral: 98,
+    raise: CHAMBER_RAISE,
+    footprint: [
+      { x: -13, z: -6, r: 24 },
+      { x: 30, z: -8, r: 22 },
+    ],
+    pad: { tint: '#a87a55', amount: 0.3 },
+    padRadius: 62,
+    label: { title: 'Inside Sietch Tabr', height: 43.5 },
+    note: "A room in Sietch Tabr, cut open: Chani dead of the birth, the lamp over her gone down, and a light over each of two cradles where Paul, blind and seeing only by his visions, had foreseen one.",
+  },
+  {
+    kind: 'hayt-wakes',
+    event: 'hayt-remembers',
+    eras: ['atreides-empire'],
+    moment: 0,
+    site: { in: 'birth-chamber', x: LEDGE.x, y: CHAMBER_RAISE + LEDGE.y, z: LEDGE.z },
+    raise: CHAMBER_RAISE + LEDGE.y,
+    hold: 'until Duncan Idaho has come back to himself',
+    lateral: 0,
+    footprint: [{ x: 0, z: 0, r: 13 }],
+    note: "The ghola Hayt behind Paul with a knife, as the Tleilaxu made him to be, unable to bring it down: the conflict breaks him open, and he is Duncan Idaho again.",
   },
   {
     kind: 'sandtrout-run',

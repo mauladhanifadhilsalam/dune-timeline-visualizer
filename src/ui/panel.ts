@@ -194,6 +194,14 @@ export class Panel {
         h('span', { class: 'chip' }, `${CATEGORY_GLYPH[ev.category]} ${CATEGORY_LABEL[ev.category]}`),
       ),
       ev.via ? h('p', { class: 'panel-via' }, h('span', { class: 'muted' }, 'Told by: '), ev.via) : null,
+      ev.quote
+        ? h(
+            'figure',
+            { class: 'panel-quote' },
+            h('blockquote', null, `“${ev.quote.text}”`),
+            h('figcaption', null, `${ev.quote.by}${novel ? `, ${novel.title}` : ''}`),
+          )
+        : null,
       h('p', { class: 'panel-summary' }, ev.summary),
       ev.people?.length
         ? h(

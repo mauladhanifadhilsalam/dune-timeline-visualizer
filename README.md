@@ -37,6 +37,8 @@ npm run e2e       # browser tests against the build (see Tests below)
   breaks and resumes across all six books.
 - **Red arcs** join statements of Herbert's that cannot both be true.
 - **Scrubber.** A flat minimap of the whole timeline. Drag it to walk the path.
+- **Words from the books.** A few events of *Dune Messiah* carry one short line from the novel on their card,
+  with the name of whoever says it.
 - **On a phone** an event's card is a short sheet along the bottom, no more than about 30% of the screen, with
   the story first. Tap its handle or swipe it down to collapse it to a slim bar (title and year, ‹ › to step),
   so the scene above shows whole; tap the title or swipe up to open it again. It stays as you left it from one
@@ -61,8 +63,9 @@ npm run e2e       # browser tests against the build (see Tests below)
   - a Harkonnen spice harvester and its carryall, on a spice field, in the eighty years of their fief
 
   Scenes that play from the viewer's arrival (both landings, the rescue, the shield, the crossing, the raid,
-  the battle, the stone burner) start once the camera has come to rest, and the guided tour stays until each has played out, counted in
-  the scene's own time so a slow device still sees it through.
+  the battle, Paul's court, the stone burner, the birth of his children, Hayt's awakening) start once the camera
+  has come to rest, and the guided tour stays until each has played out, counted in the scene's own time so a
+  slow device still sees it through.
   - a Coriolis storm on the horizon when Paul wakes in the stilltent, an ornithopter flying into it
   - a thumper drumming for Paul's first maker, with the worm it called circling, a rider on its back
   - the Battle of Arrakeen, played through once the camera has come to rest on it (until then the wall stands
@@ -80,12 +83,22 @@ npm run e2e       # browser tests against the build (see Tests below)
   - the spice blow that takes Liet-Kynes
   - thinking-machine wreckage from the Jihad
   - Atreides ships lifting off under the green and black banner as Muad'Dib's Jihad sets out
-  - the Keep, seat of Alia's regency
+  - the Keep, which carries Muad'Dib's name while he reigns and Alia's after him
+  - the conspiracy: four plotters under a vault on Wallach IX, with no light but the Navigator's tank. The Face
+    Dancer among them wears one face after another, the last of them Irulan's, who is sitting there
+  - the court of Muad'Dib: his throne hall drawn as a cut-away, high on the foot of the Keep. Paul on the Lion
+    Throne, his court before him and Alia behind a grating in the wall, as the Guild's ambassador floats up the
+    hall in a tank of orange gas and the ghola Hayt walks out from behind it and kneels
+  - Alia's temple: pilgrims filling the square and bowing in waves to the girl at its lit door, more of them
+    still coming in from the desert, and Paul in a gallery over their heads, looking down on his own cult
   - the stone burner: the suburb of Arrakeen where the veterans of the Jihad are quartered, rows of low mud-brick
     houses all to one plan, and Paul coming away from one of them as it bursts white. A pillar of fire stands over
     the roofs, lighting the walls that face it, and burns down into the rock; those left alive in the square feel
     their way about blind, and he walks out through the gate. For whoever has asked their machine for less
     motion, the light comes up slowly and the screen does not flash
+  - a room in Sietch Tabr, cut open in the rock: the lamp over Chani goes down, and a light comes up over one
+    cradle, as Paul had foreseen, and then over a second, which he had not. At the next event he is on a ledge
+    outside with Hayt, whose knife goes up, stops, and falls out of his hand as Duncan Idaho comes back to him
   - blind Paul walking alone into the desert, his footprints filling in behind him
   - the Preacher, blind Paul come back, preaching from the steps of Alia's temple to a throng in the plaza,
     in silhouette against its lit door
@@ -131,8 +144,8 @@ npm run e2e       # browser tests against the build (see Tests below)
 
   Each one only appears in the eras the books put it in. It rises from the sand as you arrive and sinks as you
   leave, so a snaking path never shows one era's props on another's horizon. Scenes (the storm, the thumper,
-  the breach, the landings, the dinner, Paul's walk, the Preacher) are tighter still: they only show near their
-  own event, which lets the crowded stretch of *Dune* fit them all. The ground changes with the story:
+  the breach, the landings, the dinner, Paul's court, his walk, the Preacher) are tighter still: they only show
+  near their own event, which lets the crowded stretches of *Dune* and *Dune Messiah* fit them all. The ground changes with the story:
   - it greens under Leto II, starting faintly in *Children of Dune*
   - it has no worms during his reign, when he is the last of them
   - it is scorched glass after the Honored Matres burn Rakis
@@ -242,13 +255,15 @@ src/
                  Arrakeen, harvester, sandworm, crysknife, wreckage, storm, Shield Wall and the
                  Battle of Arrakeen (collapse, worm charge), thumper, the walk, the Idaho River,
                  fleets (launching and landing), sietch, processions, the Preacher, the no-ship,
-                 Leto II, ships by house, rock outcrops, particles; the kit they are built from
+                 Leto II, Paul's court, Alia's temple, the conspiracy, the room in Sietch Tabr, ships by house, rock outcrops, particles; the kit they are built from
                  (`kit.ts`) and what they are made of (`surface.ts`)
   ui/            panel, scrubber, search, about/index dialogs
 ```
 
 To add a set piece, add an entry to `src/scene/props/catalog.ts` with its event, eras and footprint (and
-`moment` for a scene that should only show near its event, `side: 'near'` for one on the camera's side).
+`moment` for a scene that should only show near its event, `through` for one that stays on until a later event,
+`side: 'near'` for one on the camera's side, `raise` for one that stands on a high foot of its own, and `before`
+in its label for a second line to go under its name until its own event comes).
 Placement slides it along and away from its event until it clears the path and the other pieces it can be on
 screen with. Of the clear spots it takes the one with most of the scene in view from its event, as a 1280×760
 desktop sees it with the event's card open (beside the card, out from under the event labels), for the least
@@ -263,6 +278,7 @@ The data tests (`src/data/data.test.ts`) check that:
 - the stated intervals add up
 - every event falls in an era
 - every lifespan anchor agrees with its event
+- quotations are few, short, and say whose words they are
 
 To add an event, append it to `src/data/events.ts` at its place in the story, then run `npm test`.
 
@@ -278,8 +294,9 @@ and the scene runs on a fake clock, one fixed step per frame, so every run sees 
 - `battle`: the raid on Sietch Tabr takes the camera out to the sietch while the timeline stays on the raid,
   and the Battle of Arrakeen waits for the camera to come back from it
 - `stories`: the stone burner waits for the camera, bursts and brings its house down, without the flash for
-  whoever asks for less motion, and of the raiders' carriers at Sietch Tabr one is brought down and one gets
-  away
+  whoever asks for less motion; the Guild's gift, the birth of the twins and Hayt's awakening each wait for the
+  camera and then play out; the Keep changes hands; and of the raiders' carriers at Sietch Tabr one is brought
+  down and one gets away
 - `tour`: the guided tour stays at the landings until they have played out, and says so; `→` moves it on
   and choosing an event yourself ends it; it says when it has run out of stops
 - `camera`: a jump across the eras lifts off the thread and holds its heading, stepping on in mid-ride
@@ -461,4 +478,4 @@ Deep links work: `/#battle-of-arrakeen`.
 ---
 
 Unofficial fan project. Not affiliated with or endorsed by the Herbert estate, or by any publisher or studio.
-Summaries are paraphrased; quotations are a few words long.
+Summaries are paraphrased; quotations are few, and one short line each.

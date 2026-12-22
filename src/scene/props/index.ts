@@ -25,6 +25,10 @@ import { RakisBurning } from './rakis';
 import { SandtroutRun } from './runner';
 import { WeddingProcession } from './wedding';
 import { HarvesterRescue, RESCUE_SEEN } from './rescue';
+import { BIRTH_SEEN, BirthChamber, HaytWakes, WAKES_SEEN } from './chamber';
+import { Conspiracy } from './conspiracy';
+import { COURT_SEEN, ThroneHall } from './court';
+import { TempleRite } from './rite';
 import { Banquet } from './banquet';
 import { SHIELD_SEEN, ShieldDome } from './shield';
 import { CROSSING_SEEN, FremenBand, OpenSandCrossing } from './crossing';
@@ -56,8 +60,8 @@ interface Piece extends SetPiece {
   base?: { center: THREE.Vector3; quat: THREE.Quaternion };
   /** Fits parts of the piece to the dunes once its place is known. */
   fit?: (center: THREE.Vector3, quat: THREE.Quaternion) => void;
-  /** Its name over it in the scene. */
-  labelObj?: THREE.Object3D;
+  /** Its name over it in the scene; two of them, one at a time, when what it is called changes. */
+  labelObjs?: THREE.Object3D[];
   /** For a scene a guided tour holds for: seconds from the camera's arrival until it has played out. */
   holdFor?: number;
 }
@@ -103,14 +107,15 @@ const PUSH_BACK = 400;
 
 /**
  * Points over the ground a footprint covers, five to a circle, lifted a little off the sand (or at
- * a fixed height, for something in the sky): what checking a scene's view looks at.
+ * a fixed height, for something in the sky; or `raise` higher, for a scene on a foot of its own): what
+ * checking a scene's view looks at.
  */
-function samplePoints(circles: Circle[], y?: number): THREE.Vector3[] {
+function samplePoints(circles: Circle[], y?: number, raise = 0): THREE.Vector3[] {
   return circles.flatMap((c) =>
     [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].map(([dx, dz]) => {
       const x = c.x + dx * c.r;
       const z = c.z + dz * c.r;
-      return new THREE.Vector3(x, y ?? duneHeight(x, z) + 6, z);
+      return new THREE.Vector3(x, y ?? duneHeight(x, z) + 6 + raise, z);
     }),
   );
 }
@@ -194,6 +199,14 @@ export class WorldProps {
   private raidPiece: Piece | null = null;
   private readonly veterans = new VeteransQuarter();
   private veteransPiece: Piece | null = null;
+  private readonly plot = new Conspiracy();
+  private readonly court = new ThroneHall();
+  private courtPiece: Piece | null = null;
+  private readonly rite = new TempleRite();
+  private readonly chamber = new BirthChamber();
+  private chamberPiece: Piece | null = null;
+  private readonly wakes = new HaytWakes();
+  private wakesPiece: Piece | null = null;
   private readonly run = new SandtroutRun();
   private readonly wedding = new WeddingProcession({
     route: () => this.river.roadRoute(),
@@ -233,6 +246,8 @@ export class WorldProps {
   private readonly frame = makeFrame();
   private readonly pathXZ: Float32Array;
   private presence = 1;
+  /** Where on the path the camera is looking, as of the last frame. */
+  private focusT = 0;
   private placement: Placement | null = null;
   private res: Resolved | null = null;
   private solved = false;
@@ -382,6 +397,27 @@ export class WorldProps {
           piece.holdFor = STONE_BURNER_SEEN;
           this.veteransPiece = piece;
           break;
+        case 'conspiracy':
+          piece.object = this.plot.group;
+          break;
+        case 'throne-hall':
+          piece.object = this.court.group;
+          piece.holdFor = COURT_SEEN;
+          this.courtPiece = piece;
+          break;
+        case 'temple-rite':
+          piece.object = this.rite.group;
+          break;
+        case 'birth-chamber':
+          piece.object = this.chamber.group;
+          piece.holdFor = BIRTH_SEEN;
+          this.chamberPiece = piece;
+          break;
+        case 'hayt-wakes':
+          piece.object = this.wakes.group;
+          piece.holdFor = WAKES_SEEN;
+          this.wakesPiece = piece;
+          break;
         case 'sandtrout-run':
           piece.object = this.run.group;
           piece.fit = (c, q) => this.run.fit(c, q);
@@ -399,7 +435,10 @@ export class WorldProps {
           break;
       }
       if (spec.label && labeler) {
-        piece.labelObj = labeler(spec.label.title, spec.label.sub, () => this.amount(piece) > 0.6);
+        const { title, sub, before } = spec.label;
+        const early = () => this.focusT < (piece.own?.[0] ?? -Infinity);
+        piece.labelObjs = [labeler(title, sub, () => this.amount(piece) > 0.6 && !(before && early()))];
+        if (before) piece.labelObjs.push(labeler(title, before, () => this.amount(piece) > 0.6 && early()));
       }
       if (piece.hold && !piece.holdFor) throw new Error(`${spec.kind} holds the tour but does not say for how long`);
       this.pieces.push(piece);
@@ -476,7 +515,7 @@ export class WorldProps {
           const v = new THREE.Vector3(c.x, 0, c.z).applyQuaternion(quat).add(center);
           return { x: v.x, z: v.z, r: c.r };
         });
-        return { kind: p.kind, points: samplePoints(circles, p.grounded ? undefined : center.y) };
+        return { kind: p.kind, points: samplePoints(circles, p.grounded ? undefined : center.y, p.raise) };
       });
   }
 
@@ -581,10 +620,10 @@ export class WorldProps {
       // How much of the piece, and of every scene inside it, is in clear view when its event is
       // chosen with the card open: on screen, beside the card and out from under the labels.
       const inView = (center: THREE.Vector3, circles: Circle[]): number => {
-        let q = viewOf(piece.event)?.share(samplePoints(circles, piece.grounded ? undefined : pos.y + (piece.lift ?? 0))) ?? 1;
+        let q = viewOf(piece.event)?.share(samplePoints(circles, piece.grounded ? undefined : pos.y + (piece.lift ?? 0), piece.raise)) ?? 1;
         for (const g of guests) {
           const at = center.clone().addScaledVector(along, g.site!.x).addScaledVector(away, -g.site!.z);
-          q = Math.min(q, viewOf(g.event)?.share(samplePoints(this.worldCircles(at, along, away, g.footprint))) ?? 1);
+          q = Math.min(q, viewOf(g.event)?.share(samplePoints(this.worldCircles(at, along, away, g.footprint), undefined, g.raise)) ?? 1);
         }
         return q;
       };
@@ -686,6 +725,8 @@ export class WorldProps {
       const k = ts.indexOf(t);
       piece.own = around(k, 0);
       if (piece.moment !== undefined) piece.window = around(k, piece.moment);
+      const last = piece.through === undefined ? undefined : p.events.get(piece.through)?.t;
+      if (piece.window && last !== undefined) piece.window[1] = around(ts.indexOf(last), 0)[1];
     }
   }
 
@@ -817,9 +858,7 @@ export class WorldProps {
         o.scale.setScalar(0.25 + 0.75 * k);
       }
       o.visible = k > 0.01;
-      if (piece.labelObj && piece.label) {
-        piece.labelObj.position.copy(o.position).y += piece.label.height * o.scale.y;
-      }
+      if (piece.label) for (const l of piece.labelObjs ?? []) l.position.copy(o.position).y += piece.label.height * o.scale.y;
     }
     this.desert.setPads(foremostPads(pads));
     const cp = this.citadelPiece;
@@ -894,6 +933,7 @@ export class WorldProps {
 
   /** `settled`: the camera is at rest (not riding to an event), so scenes that play from the viewer's arrival can begin. */
   update(time: number, dt: number, focusT: number, viewportHeight: number, pixelRatio: number, settled = true): void {
+    this.focusT = focusT;
     const era = this.focusEra(focusT);
     const slow = Math.min(dt * 1.4, 1);
     // A moment's scene has only the back half of the ride to its event to come up in, under a
@@ -937,6 +977,13 @@ export class WorldProps {
     // The band of Fremen is not coming home while the sietch burns.
     this.sietch.band.group.visible = !this.raidPiece || this.amount(this.raidPiece) < 0.5;
     this.veterans.update(time, dt, this.dust, this.smoke, this.exhaust, this.arrivedAt(this.veteransPiece, focusT, settled));
+    this.plot.update(time);
+    this.court.update(time, dt, this.arrivedAt(this.courtPiece, focusT, settled));
+    this.rite.update(time);
+    // The two scenes at the sietch share the rock: once Paul is out on the ledge he is not in the room.
+    const outside = this.wakesPiece?.own;
+    this.chamber.update(time, dt, this.arrivedAt(this.chamberPiece, focusT, settled), !!outside && focusT > outside[0]);
+    this.wakes.update(time, dt, this.arrivedAt(this.wakesPiece, focusT, settled));
     this.run.update(time, dt, this.dust);
     this.wedding.update(time);
     this.godEmperor.update(time);

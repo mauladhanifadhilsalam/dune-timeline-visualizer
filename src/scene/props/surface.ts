@@ -20,9 +20,16 @@ export interface SurfaceOptions extends THREE.MeshStandardMaterialParameters {
   dust?: number;
   /**
    * Lamps that light this one model, in its own frame: far cheaper than lights for the whole scene.
-   * Given a THREE.Color, it is kept, so changing it later turns them up and down.
+   * Given a THREE.Color, or one for each lamp, it is kept, so changing it later turns them up and
+   * down; and so are the points, so moving one moves the lamp.
    */
-  lamps?: { at: THREE.Vector3[]; color: THREE.ColorRepresentation; reach: number };
+  lamps?: Lamps;
+}
+
+export interface Lamps {
+  at: THREE.Vector3[];
+  color: THREE.ColorRepresentation | THREE.Color[];
+  reach: number;
 }
 
 /** Blown sand, where it lies on things. */
@@ -99,7 +106,9 @@ export function surface({ grain = 'plain', scale = 1, dust = 0, lamps, ...params
     shader.uniforms.uGrain = { value: 1 / scale };
     if (lamps) {
       shader.uniforms.uLampAt = { value: lamps.at };
-      shader.uniforms.uLamp = { value: lamps.color instanceof THREE.Color ? lamps.color : new THREE.Color(lamps.color) };
+      const c = lamps.color;
+      const one = Array.isArray(c) || c instanceof THREE.Color ? c : new THREE.Color(c);
+      shader.uniforms.uLamp = { value: Array.isArray(one) ? one : lamps.at.map(() => one) };
       shader.uniforms.uLampReach = { value: lamps.reach };
     }
     shader.uniforms.uDust = { value: new THREE.Vector4(DUST.r, DUST.g, DUST.b, dust) };
@@ -129,7 +138,7 @@ export function surface({ grain = 'plain', scale = 1, dust = 0, lamps, ...params
         ${AIR_GLSL}
         uniform float uGrain;
         uniform vec4 uDust;
-        ${lamps ? `uniform vec3 uLampAt[${lamps.at.length}]; uniform vec3 uLamp; uniform float uLampReach;` : ''}
+        ${lamps ? `uniform vec3 uLampAt[${lamps.at.length}]; uniform vec3 uLamp[${lamps.at.length}]; uniform float uLampReach;` : ''}
         varying vec3 vSurf;
         varying vec3 vSurfN;
         float grainHeight;
@@ -194,7 +203,7 @@ export function surface({ grain = 'plain', scale = 1, dust = 0, lamps, ...params
         for (int i = 0; i < ${lamps.at.length}; i++) {
           vec3 to = uLampAt[i] - vSurf;
           float d = length(to) / uLampReach;
-          reflectedLight.indirectDiffuse += material.diffuseColor * uLamp * max(dot(normalize(to), normalize(vSurfN)) * 0.8 + 0.2, 0.0) / (1.0 + d * d * 4.0);
+          reflectedLight.indirectDiffuse += material.diffuseColor * uLamp[i] * max(dot(normalize(to), normalize(vSurfN)) * 0.8 + 0.2, 0.0) / (1.0 + d * d * 4.0);
         }`
             : ''
         }

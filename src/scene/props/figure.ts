@@ -1,8 +1,20 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-type FigureParts = { robe: THREE.BufferGeometry; head: THREE.BufferGeometry; hood: THREE.BufferGeometry };
+type FigureParts = {
+  /** The cloak with both arms. */
+  robe: THREE.BufferGeometry;
+  /** The cloak alone, and each arm, for a figure that moves one. */
+  body: THREE.BufferGeometry;
+  left: THREE.BufferGeometry;
+  right: THREE.BufferGeometry;
+  head: THREE.BufferGeometry;
+  hood: THREE.BufferGeometry;
+};
 let geo: FigureParts | null = null;
+
+/** Where the right arm hangs from. */
+export const SHOULDER = new THREE.Vector3(-0.165, 0.71, 0.01);
 
 /**
  * The figure's parts, for drawing many of them as instances: robe and hood in cloth, head in skin.
@@ -31,10 +43,14 @@ export function figureGeometry(): FigureParts {
       .translate(0, -0.18, 0)
       .rotateZ(side * 0.16)
       .translate(side * 0.165, 0.71, 0.01);
-  const robe = mergeGeometries([body, arm(1), arm(-1)].map((g) => g.toNonIndexed()));
+  const [left, right] = [arm(1), arm(-1)];
+  const robe = mergeGeometries([body, left, right].map((g) => g.toNonIndexed()));
   robe.computeVertexNormals();
   geo = {
     robe,
+    body,
+    left,
+    right,
     // The head, a little forward of the neck, so the face shows from in front and the side.
     head: new THREE.SphereGeometry(0.078, 12, 9).scale(0.92, 1.05, 0.95).translate(0, 0.87, 0.012),
     // The cowl: a shell over the crown and the back of the head, open at the face, falling to the
