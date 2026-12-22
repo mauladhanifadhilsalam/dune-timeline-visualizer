@@ -620,7 +620,7 @@ export const SET_PIECES: SetPiece[] = [
     pad: { tint: '#8d7a66', amount: 0.6 },
     padRadius: 78,
     label: { title: "The court of Muad'Dib", sub: 'in the Keep at Arrakeen', height: 52 },
-    note: "Paul enthroned in the great hall of his Keep, on the Lion Throne, with Chani, Irulan, Stilgar and the priest Korba about him, as the Guild's ambassador Edric brings him a gift: the ghola Hayt, in the flesh of the dead Duncan Idaho. Alia watches from a spyhole in the wall.",
+    note: "Paul enthroned in the great hall of his Keep, on a throne of emerald green, with Chani, Irulan, Stilgar and the priest Korba about him, as the Guild's ambassador Edric brings him a gift: the ghola Hayt, in the flesh of the dead Duncan Idaho. Alia watches from a spyhole in the wall.",
   },
   {
     kind: 'temple-rite',

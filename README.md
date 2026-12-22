@@ -86,9 +86,10 @@ npm run e2e       # browser tests against the build (see Tests below)
   - the Keep, which carries Muad'Dib's name while he reigns and Alia's after him
   - the conspiracy: four plotters under a vault on Wallach IX, with no light but the Navigator's tank. The Face
     Dancer among them wears one face after another, the last of them Irulan's, who is sitting there
-  - the court of Muad'Dib: his throne hall drawn as a cut-away, high on the foot of the Keep. Paul on the Lion
-    Throne, his court before him and Alia behind a grating in the wall, as the Guild's ambassador floats up the
-    hall in a tank of orange gas and the ghola Hayt walks out from behind it and kneels
+  - the court of Muad'Dib: his throne hall drawn as a cut-away, high on the foot of the Keep: bare
+    stone, with little colour in it but the green of Paul's throne and the orange of the Guild. His court stands
+    before him and Alia behind a grating in the wall, as the Guild's ambassador floats up the hall in a tank of
+    gas and the ghola Hayt walks out from behind it and kneels
   - Alia's temple: pilgrims filling the square and bowing in waves to the girl at its lit door, more of them
     still coming in from the desert, and Paul in a gallery over their heads, looking down on his own cult
   - the stone burner: the suburb of Arrakeen where the veterans of the Jihad are quartered, rows of low mud-brick

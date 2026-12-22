@@ -49,8 +49,8 @@ const stair = (d: number) => FLOOR + STEPS.filter((r) => d < r).length * RISE;
 /**
  * The court of the Emperor Paul Muad'Dib, in the great hall of his Keep, on the day the Guild's
  * ambassador is received: a cut-away, near side and roof off, all of it too big for the people in
- * it. He sits at the head of it on the Lion Throne, cut from one piece of blue-green quartz, his
- * people about him and his guards along the wall. Edric comes up the hall in his tank of orange gas
+ * it. A severe place of bare stone, with two colours in it: the green of the Emperor on his throne,
+ * his people in browns and greys about him and his guards along the wall, and the Guild's orange. Edric comes up the hall in his tank of orange gas
  * with a gift, the ghola of Duncan Idaho, who walks out, stands before the throne and bows. Alia
  * watches from behind a spyhole. Local frame as other pieces: X along the path, -Z away from it.
  */
@@ -69,8 +69,8 @@ export class ThroneHall {
   private readonly alia: Person;
   private readonly hayt: Person;
   private readonly glint: THREE.Sprite;
-  private readonly court = new Crowd(13, { cloak: '#ffffff', cloaks: ['#6b4a35', '#5a4a3a', '#7d6844', '#6a3f33', '#4a4a34', '#84603f'] });
-  private readonly party = new Crowd(4, { cloak: '#ffffff', cloaks: ['#b8642a', '#7d7468'] });
+  private readonly court = new Crowd(13, { cloak: '#ffffff', cloaks: ['#4c3d2f', '#3e342a', '#62503d', '#2f2821', '#5c4d3c', '#4d3a2b'] });
+  private readonly party = new Crowd(4, { cloak: '#ffffff', cloaks: ['#a85a26', '#85735a'] });
   private readonly seats: [number, number, number, number][] = [];
   private clock = 0;
   private playing = false;
@@ -103,12 +103,12 @@ export class ThroneHall {
     }
 
     const { lamps } = this;
-    this.paul = new Person({ cloak: '#1b211d', hair: '#1d1713', mantle: '#2f7a4d', crown: '#e0b257', seated: true }, HIS, lamps);
+    this.paul = new Person({ cloak: '#1b211d', hair: '#1d1713', mantle: '#2a6a49', crown: '#e0b257', seated: true }, HIS, lamps);
     this.paul.stand(...this.onThrone(0, SEAT * -HIS + 4, 0.6), THRONE.yaw);
-    this.chani = new Person({ cloak: '#7a5a3c', hair: '#8d3f1f', long: true }, PEOPLE, lamps);
-    this.irulan = new Person({ cloak: '#8fa3b8', hair: '#d9b25f', long: true, mantle: '#c9a24e' }, PEOPLE, lamps);
+    this.chani = new Person({ cloak: '#5e4a38', hair: '#733a22', long: true }, PEOPLE, lamps);
+    this.irulan = new Person({ cloak: '#84796a', hair: '#b3945c', long: true, mantle: '#5a4f43' }, PEOPLE, lamps);
     this.stilgar = new Person({ cloak: '#4a3828', hair: '#2b2019' }, PEOPLE * 1.04, lamps);
-    this.korba = new Person({ cloak: '#a07a34' }, PEOPLE, lamps);
+    this.korba = new Person({ cloak: '#54473a' }, PEOPLE, lamps);
     this.alia = new Person({ cloak: '#0f0d0c', hair: '#5a3a22', long: true }, PEOPLE * 0.92);
     this.hayt = new Person({ cloak: '#8b9096', hair: '#15110f' }, PEOPLE * 1.06, lamps);
     // Metal, where his eyes were.
@@ -202,10 +202,10 @@ export class ThroneHall {
     }
   }
 
-  /** Tiles the colours of a sea, in a hall where nobody has seen one; and the steps to the throne. */
+  /** Dark tiles with a hint of deep water in them, in a hall where nobody has seen any; and the steps to the throne. */
   private floor(kit: Kit): void {
     const rand = rng(7);
-    const tiles = ['#2f6a70', '#3a7c7f', '#285a63', '#4b8f8a', '#316f6a'];
+    const tiles = ['#33504a', '#3b5850', '#2c4643', '#446056', '#36534a'];
     kit.add(box(W, FLOOR, D), '#5f4c39', { at: [0, FLOOR / 2, 0], shade: [0.7, 1] });
     const nx = 22;
     const nz = 10;
@@ -217,70 +217,45 @@ export class ThroneHall {
     });
   }
 
-  /** The Lion Throne: one block of blue-green quartz shot with yellow fire, and the beast itself over his head. */
+  /** The throne: emerald green, plain, and far too big for a man. What marks it is its size, not any carving. */
   private throne(): void {
     const kit = new Kit();
-    const sea = '#2f8a8c';
-    const deep = '#1c5560';
-    const flame = '#d9ab45';
+    const green = '#24734f';
+    const deep = '#195239';
+    kit.add(batter(9.4, 8.2, 1.2, 9, 7.8), deep, { at: [0, 0, 0.2], shade: [0.7, 1] });
     kit.add(batter(6.6, 5.6, 4, 6.2, 5.2), deep, { at: [0, 0, 0.4], shade: [0.7, 1.2] });
-    kit.add(batter(7.4, 2, 15, 6, 1.5), sea, { at: [0, 0, -2.6], shade: [0.6, 1.1] });
-    for (const x of [-2.2, 0.4, 2.5]) kit.add(batter(0.5, 0.5, 9, 0.2, 0.3), flame, { at: [x, 4.4, -1.6], turn: [0, 0, x * 0.05] });
-    for (const s of [-1, 1]) {
-      kit.add(batter(1.5, 5.8, 6.4, 1.3, 5.2), sea, { at: [s * 3.5, 0, 0.5], shade: [0.7, 1.15] });
-      // Its paws, under his hands.
-      kit.add(new THREE.SphereGeometry(1.1, 8, 6), sea, { at: [s * 3.5, 6.4, 3], scale: [0.85, 0.7, 1.3] });
-      for (const k of [-1, 0, 1]) kit.add(new THREE.ConeGeometry(0.2, 0.9, 4), flame, { at: [s * 3.5 + k * 0.5, 6, 4.4], turn: [1.9, 0, 0] });
-      kit.add(box(1.7, 0.9, 2), deep, { at: [s * 3.5, 0.45, 4] });
-    }
-    // The mane: two rings of broad locks, lying close on one another.
-    const y = 15.4;
-    for (const [n, r, long, wide, z, paint] of [[17, 4.7, 3.1, 1.35, -2.9, deep], [13, 3.3, 2.5, 1.2, -2.3, sea]] as const) {
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * Math.PI * 2;
-        // Longest at the sides and below, as it hangs.
-        const l = long * (1 - 0.2 * Math.cos(a));
-        kit.add(new THREE.SphereGeometry(1, 7, 6), i % 5 === 2 ? flame : paint, { at: [Math.sin(a) * r, y + Math.cos(a) * r, z], turn: [0, 0, -a + 0.16], scale: [wide, l * 0.72, 0.6], shade: [0.75, 1.2] });
-      }
-    }
-    // The face: brow, cheeks, muzzle and jaw.
-    kit.add(new THREE.SphereGeometry(2.5, 10, 8), sea, { at: [0, y + 0.2, -1.9], scale: [1, 1.08, 0.62], shade: [0.85, 1.25] });
-    kit.add(batter(1.9, 1.5, 3, 1.1, 1), sea, { at: [0, y - 1, -0.7], shade: [0.9, 1.3] });
-    kit.add(box(2, 1.1, 1.7), sea, { at: [0, y - 0.9, -0.1] });
-    kit.add(box(1.5, 0.5, 1.3), deep, { at: [0, y - 1.75, -0.1] });
-    kit.add(box(0.9, 0.5, 0.4), flame, { at: [0, y - 0.35, 0.8] });
-    for (const s of [-1, 1]) {
-      kit.add(box(1.3, 0.45, 0.8), deep, { at: [s * 1.15, y + 1.05, -0.5], turn: [0, 0, s * 0.35] });
-      kit.add(box(0.6, 0.34, 0.4), flame, { at: [s * 1.1, y + 0.62, -0.42], shade: [1.6, 1.6] });
-      kit.add(new THREE.SphereGeometry(0.75, 7, 5), sea, { at: [s * 1.9, y + 2.3, -1.6], scale: [1, 1, 0.5] });
-    }
+    // The back: one slab, leaning away, and a narrower one let into the face of it.
+    kit.add(batter(8.6, 2.6, 20, 6.6, 1.6), green, { at: [0, 0, -3], shade: [0.55, 1.15] });
+    kit.add(batter(5, 1, 17, 3.6, 0.7), deep, { at: [0, 0, -1.7], shade: [0.6, 1.2] });
+    for (const s of [-1, 1]) kit.add(batter(1.9, 6.6, 6.6, 1.7, 6), green, { at: [s * 3.8, 0, 0.6], shade: [0.65, 1.15] });
     const c = Math.cos(-THRONE.yaw);
     const s = Math.sin(-THRONE.yaw);
     const at = this.lamps.at.slice(0, 2).map((l) => {
       const [x, z] = [l.x - THRONE.x, l.z - THRONE.z];
       return new THREE.Vector3(x * c + z * s, l.y - THRONE.y, z * c - x * s);
     });
-    const quartz = surface({
+    const stone = surface({
       vertexColors: true,
-      roughness: 0.16,
-      emissive: '#0a3338',
-      emissiveIntensity: 0.55,
+      roughness: 0.55,
+      emissive: '#06261a',
+      emissiveIntensity: 0.5,
       flatShading: true,
       lamps: { at, color: (this.lamps.color as THREE.Color[]).slice(0, 2), reach: this.lamps.reach },
     });
-    const mesh = kit.mesh(quartz);
+    const mesh = kit.mesh(stone);
     mesh.position.set(THRONE.x, THRONE.y, THRONE.z);
     mesh.rotation.y = THRONE.yaw;
     this.hall.add(mesh);
   }
 
-  /** The house's colours, the last of the day in the slits, and the light behind whoever is listening. */
+  /**
+   * The house's colours, once, and away from the throne, which is green too and stands against bare
+   * stone; the last of the day in the slits, and the light behind whoever is listening.
+   */
   private windows(): void {
-    for (const [x, w, h, z] of [[-35.5, 9.5, 27, 5.6], [-8, 5, 15, 9], [28, 5, 15, 9]]) {
-      const b = createBanner('hanging', w, h, x);
-      b.position.set(x, FLOOR + H - 5.6, BACK + z);
-      this.hall.add(b);
-    }
+    const b = createBanner('hanging', 5, 15, -8);
+    b.position.set(-8, FLOOR + H - 5.6, BACK + 9);
+    this.hall.add(b);
     const dusk = glow('#d98b58', 0.75);
     for (const x of [-17, 19, 36.5]) {
       const slit = new THREE.Mesh(box(1.5, 19, 0.4), dusk);
