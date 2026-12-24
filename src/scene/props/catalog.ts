@@ -866,7 +866,7 @@ export const SET_PIECES: SetPiece[] = [
     ],
     pad: { tint: '#a68a68', amount: 0.7 },
     padRadius: 84,
-    label: { title: 'Alia, Regent', sub: 'and those who wait on her priests', height: 54 },
+    // No name of its own: the Keep behind it has one, and says whose it is now.
     note: "Alia's regency at the gate of the Keep: petitioners in a long folded line, two priests of Muad'Dib's religion at the head of it who send most of them away, and over the gate Alia herself with Duncan Idaho, her husband.",
   },
   {
