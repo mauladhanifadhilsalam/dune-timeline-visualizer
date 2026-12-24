@@ -40,7 +40,7 @@ export function dressed(look: Look): THREE.BufferGeometry {
   if (!look.reaches) kit.add(parts.right, cloak, cloth);
   kit.add(parts.head, skin, { smooth: true });
   if (hair) {
-    kit.add(new THREE.SphereGeometry(0.09, 14, 8, Math.PI * 0.2, Math.PI * 1.6, 0, Math.PI * 0.56), hair, { at: [0, 0.882, -0.006], smooth: true });
+    kit.add(new THREE.SphereGeometry(0.09, 14, 8, Math.PI * 0.7, Math.PI * 1.6, 0, Math.PI * 0.56), hair, { at: [0, 0.882, -0.006], smooth: true });
     if (look.long) kit.add(new THREE.CylinderGeometry(0.076, 0.105, 0.2, 12, 1), hair, { at: [0, 0.79, -0.05], smooth: true, scale: [1, 1, 0.7] });
   } else kit.add(parts.hood, cloak, { smooth: true });
   if (cape) {

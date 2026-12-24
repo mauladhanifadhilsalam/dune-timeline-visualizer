@@ -57,7 +57,7 @@ export function figureGeometry(): FigureParts {
     // shoulders behind.
     hood: mergeGeometries(
       [
-        new THREE.SphereGeometry(0.098, 12, 8, Math.PI * 0.18, Math.PI * 1.64, 0, Math.PI * 0.62).translate(0, 0.875, -0.004),
+        new THREE.SphereGeometry(0.098, 12, 8, Math.PI * 0.68, Math.PI * 1.64, 0, Math.PI * 0.62).translate(0, 0.875, -0.004),
         new THREE.CylinderGeometry(0.075, 0.12, 0.12, 10, 1, true, Math.PI * 0.3, Math.PI * 1.4).translate(0, 0.79, -0.012),
       ].map((g) => g.toNonIndexed()),
     ),
