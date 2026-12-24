@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CONTRADICTIONS, ERAS, EVENTS, LIFELINES, NOVELS } from './data';
 import type { Category, Certainty, Mode, NovelId, Reckoning } from './data/types';
 import { createDesert } from './scene/desert';
-import { defaultEye, eventDistance, viewHeading } from './scene/framing';
+import { FOV, defaultEye, eventDistance, slideAside, viewHeading } from './scene/framing';
 import { Pace } from './scene/pace';
 import { SkyLight } from './scene/skies';
 import { ArrakisMap } from './scene/map/arrakis-map';
@@ -505,6 +505,7 @@ export function createApp(): void {
     const pose = eventPose(id);
     const t = layer.eventT(id);
     if (!pose || t === null) return;
+    aim = { id, ...pose };
     // To a scene off the thread, or back from one: the ride says where on the path it is, since
     // the camera's focus cannot (see `held`).
     const out = props.turnTarget(id) !== null;
@@ -614,7 +615,36 @@ export function createApp(): void {
     world.renderer.domElement.style.cursor = id ? 'pointer' : '';
   }
 
-  /** Centre the focused object in the part of the screen the panel and top bar leave free. */
+  /** Where the camera stands, or is on its way to, for the chosen event. */
+  let aim: { id: string; eye: THREE.Vector3; target: THREE.Vector3 } | null = null;
+  const aimCamera = new THREE.PerspectiveCamera(FOV, 1, 1, 20000);
+
+  /**
+   * How far to slide the view sideways, in pixels, for the chosen event's scene to be in a frame
+   * too narrow for it: `width` pixels, with the event in the middle of them.
+   */
+  function besideTheLight(width: number): number {
+    if (!aim || aim.id !== state.selected || mapOpen || storyWeight < 0.5) return 0;
+    aimCamera.aspect = world.width / world.height;
+    aimCamera.updateProjectionMatrix();
+    aimCamera.position.copy(aim.eye);
+    aimCamera.lookAt(aim.target);
+    aimCamera.updateMatrixWorld();
+    const scenes = props.sceneSamples(aim.id).map(({ points, plays }) => {
+      const xs: number[] = [];
+      for (const p of points) {
+        tmpA.copy(p).project(aimCamera);
+        if (tmpA.z < 1) xs.push(width / 2 + (tmpA.x * world.width) / 2);
+      }
+      return { xs, weight: plays ? 3 : 1 };
+    });
+    return slideAside(scenes, width / 2, width, world.height);
+  }
+
+  /**
+   * Centre the focused object in the part of the screen the panel and top bar leave free; or, where
+   * that is too narrow for the scene that goes with it, the two of them.
+   */
   function updateViewOffset(): void {
     const snap = reducedMotion.matches;
     if (!panel.isOpen) {
@@ -627,10 +657,10 @@ export function createApp(): void {
     if (p.top - stage.top > top + 40 && p.left - stage.left < 40) {
       // Bottom sheet: free band between the top bar and the sheet.
       const free = (top + (p.top - stage.top)) / 2;
-      world.setViewOffset(0, world.height / 2 - free, snap);
+      world.setViewOffset(-besideTheLight(world.width), world.height / 2 - free, snap);
     } else {
-      const free = (p.left - stage.left) / 2;
-      world.setViewOffset(world.width / 2 - free, 0, snap);
+      const free = p.left - stage.left;
+      world.setViewOffset((world.width - free) / 2 - besideTheLight(free), 0, snap);
     }
   }
   new ResizeObserver(updateViewOffset).observe($('#panel'));

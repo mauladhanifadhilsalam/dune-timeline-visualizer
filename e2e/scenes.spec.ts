@@ -78,6 +78,26 @@ test('every scene stands where its event opens, clear of the card and the labels
     await step(page, 0.3);
     await page.evaluate((id) => (location.hash = id), id);
     await step(page, 0.8);
+    if (id === 'rakis-destroyed') {
+      // The last worm's ship is a big thing near by, and must not stand in front of the city that burns.
+      const [ship, keen] = await page.evaluate(() => {
+        const { world, props } = (window as unknown as GoldenPathWindow).__goldenPath;
+        const across = (kind: string) =>
+          props.sceneSamples('rakis-destroyed').find((s) => s.kind === kind)!.points.map((p) => p.clone().project(world.camera).x);
+        type Solid = { matrixWorld: unknown; updateWorldMatrix(up: boolean, down: boolean): void; geometry: { attributes: { position: { count: number } } } };
+        const hull = (props.lastWorm as { ship: { solid: Solid[] } }).ship.solid[0];
+        const at = hull.geometry.attributes.position as unknown as { count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number };
+        // A point to move about, borrowed from the samples: the page does not hand out three.js itself.
+        const v = props.sceneSamples('rakis-destroyed')[0].points[0].clone() as unknown as {
+          set(x: number, y: number, z: number): { applyMatrix4(m: unknown): { project(c: unknown): { x: number } } };
+        };
+        hull.updateWorldMatrix(true, false);
+        const xs: number[] = [];
+        for (let i = 0; i < at.count; i += 7) xs.push(v.set(at.getX(i), at.getY(i), at.getZ(i)).applyMatrix4(hull.matrixWorld).project(world.camera).x);
+        return [[Math.min(...xs), Math.max(...xs)], across('rakis-burning')];
+      });
+      expect(keen.filter((x) => x < ship[0] || x > ship[1]).length / keen.length, 'how much of Keen is clear of the ship').toBeGreaterThanOrEqual(0.8);
+    }
     for (const s of await measure(page, id)) {
       const line = `${id} / ${s.kind}: seen ${s.seen}/${s.n}, covered ${s.covered}, labelled ${s.labelled}, off ${s.off}`;
       report.push(line);

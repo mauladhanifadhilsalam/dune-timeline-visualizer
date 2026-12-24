@@ -565,9 +565,10 @@ export class WorldProps {
   /**
    * Points over the ground each of an event's scenes stands on, a few per footprint circle, for
    * checking what its camera actually sees. Leaves out what is meant to be out of frame: pieces
-   * on the camera's side that the camera does not turn to.
+   * on the camera's side that the camera does not turn to. `plays`: it is a scene that plays out,
+   * and the others are what stands round it.
    */
-  sceneSamples(eventId: string): { kind: string; points: THREE.Vector3[] }[] {
+  sceneSamples(eventId: string): { kind: string; plays: boolean; points: THREE.Vector3[] }[] {
     return this.pieces
       .filter((p) => p.event === eventId && p.base && (p.side !== 'near' || p.turn))
       .map((p) => {
@@ -576,7 +577,7 @@ export class WorldProps {
           const v = new THREE.Vector3(c.x, 0, c.z).applyQuaternion(quat).add(center);
           return { x: v.x, z: v.z, r: c.r };
         });
-        return { kind: p.kind, points: samplePoints(circles, p.grounded ? undefined : center.y, p.raise) };
+        return { kind: p.kind, plays: p.hold !== undefined, points: samplePoints(circles, p.grounded ? undefined : center.y, p.raise) };
       });
   }
 

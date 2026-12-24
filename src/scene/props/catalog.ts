@@ -477,9 +477,13 @@ export const SET_PIECES: SetPiece[] = [
     along: -10,
     lateral: 112,
     footprint: [
-      { x: 0, z: 0, r: 44 },
-      { x: -48, z: 30, r: 24 },
+      { x: 88, z: -28, r: 36 },
+      { x: -34, z: 22, r: 22 },
+      { x: 24, z: 6, r: 20 },
     ],
+    // Level sand, and no more: or a dune hides the ramp the worm goes up.
+    pad: { tint: '#1d1512', amount: 0 },
+    padRadius: 118,
     note: "The last worm of Arrakis: as the Honored Matres burn the planet, Odrade and Sheeana bring the worm they are riding into the hold of a no-ship, which lifts and goes from sight as fire falls on the ground where it stood.",
   },
   {

@@ -715,6 +715,12 @@ export class TimelineLayer {
       }
       const w = l.w || 130;
       const h = l.h || 30;
+      // The chosen event's label, or the one pointed at, moves over rather than go when its light is near the edge.
+      if (l.kind === 'event') {
+        const nudge = c.pri === 1e6 && c.x > 0 && c.x < width && w + 2 * (edge + pad) < width;
+        const room = edge + pad + 1;
+        l.obj.center.x = nudge ? THREE.MathUtils.clamp(0.5, (c.x + w + room - width) / w, (c.x - room) / w) : 0.5;
+      }
       const x0 = c.x - w * l.obj.center.x - pad;
       const y0 = c.y - h * l.obj.center.y - pad;
       const x1 = x0 + w + pad * 2;

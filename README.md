@@ -42,7 +42,8 @@ npm run e2e       # browser tests against the build (see Tests below)
 - **On a phone** an event's card is a short sheet along the bottom, no more than about 30% of the screen, with
   the story first. Tap its handle or swipe it down to collapse it to a slim bar (title and year, ‹ › to step),
   so the scene above shows whole; tap the title or swipe up to open it again. It stays as you left it from one
-  event to the next.
+  event to the next. The picture slides sideways, as far as the event's light can go and still be in it, so that a
+  scene standing to one side of the light is not cut off by the edge.
 - **The world.** Set pieces stand beside the events they belong to:
   - a Guild heighliner at the Guild's founding: a keel and ribs round an open hold with ranks of frigates
     cradled in it, the Navigator's chamber glowing with spice gas at the prow, lighters going to and fro below
@@ -135,7 +136,7 @@ npm run e2e       # browser tests against the build (see Tests below)
     of light going from one to the next of them, until he is the only one standing
   - Rakis burning: Keen in ruins, the Honored Matres' ships passing over, fire coming down out of the sky and the
     sand crazed and glowing where it struck, and the last worm coming in across it with Odrade and Sheeana on its
-    back, up the ramp of a no-ship, which shuts its door, lifts and is not there
+    back, up the ramp of a no-ship standing off to the right of the city, which shuts its door, lifts and is not there
   - Chapterhouse: orchards below the Bene Gesserit's house, and a desert let into them. The sand comes on while
     you watch, the trees in its way turn and go bare, and young worms are at play in it
   - Junction: the Honored Matres in red on one side and the Bene Gesserit in black on the other. Logno goes for
@@ -314,7 +315,8 @@ Placement slides it along and away from its event until it clears the path and t
 screen with. Of the clear spots it takes the one with most of the scene in view from its event, as a 1280×760
 desktop sees it with the event's card open (beside the card, out from under the event labels), for the least
 pushed back. Pieces are placed in catalog order, so put big scenes that need their ground before small,
-flexible ones. `catalog.test.ts` checks that its event and eras exist and that it shows in its own event's
+flexible ones. A frame narrower than that, a phone's, is slid towards the scene as the event opens (`slideAside` in
+`src/scene/framing.ts`). `catalog.test.ts` checks that its event and eras exist and that it shows in its own event's
 era; `e2e/scenes.spec.ts` checks it is really in view.
 
 The data tests (`src/data/data.test.ts`) check that:
@@ -336,7 +338,8 @@ production build, so run `npm run build` first; it starts `vite preview` itself.
 and the scene runs on a fake clock, one fixed step per frame, so every run sees the same frames:
 
 - `smoke`: the intro, stepping, the tour, search, the reckoning switch, filters, with no console error
-- `phone`: the event card is a short sheet on a phone and folds down to a bar
+- `phone`: the event card is a short sheet on a phone and folds down to a bar, and scenes to either side of their
+  event are in the frame
 - `battle`: the raid on Sietch Tabr takes the camera out to the sietch while the timeline stays on the raid,
   and the Battle of Arrakeen waits for the camera to come back from it
 - `stories`: the stone burner waits for the camera, bursts and brings its house down, without the flash for

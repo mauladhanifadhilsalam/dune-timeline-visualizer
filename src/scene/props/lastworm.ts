@@ -22,25 +22,26 @@ const BACK = 34;
 /** Seconds from the camera's arrival until the ship is out of sight. */
 export const LAST_WORM_SEEN = 25;
 
-const SHIP = { x: 2, z: -8, scale: 0.66, heading: 0.62 };
+/** To the right of the event's light, turned to have her flank to the left: Keen burns on the other side, in full view. */
+const SHIP = { x: 88, z: -30, scale: 0.6, heading: -0.8 };
 const RINGS = 24;
 const GIRTH = 5.2;
 const STEP = 3.7;
 /** How far along its way its head is when the camera arrives. */
-const START = 100;
+const START = 130;
 
 /** What comes down out of the sky, and when: walking in toward where the ship stood. */
 const STRIKES: { t: number; x: number; z: number }[] = [
-  { t: 2.2, x: -92, z: -52 },
-  { t: 5.4, x: 74, z: -56 },
-  { t: 8.8, x: -62, z: -34 },
-  { t: 12, x: 74, z: -34 },
-  { t: 15.2, x: 44, z: -20 },
-  { t: 18.6, x: 34, z: 10 },
-  { t: 21.6, x: 14, z: -24 },
-  { t: 25.4, x: -10, z: -4 },
-  { t: 25.9, x: -36, z: -14 },
-  { t: 29.5, x: 34, z: -24 },
+  { t: 2.2, x: -74, z: -62 },
+  { t: 5.4, x: 36, z: -84 },
+  { t: 8.8, x: -102, z: -34 },
+  { t: 12, x: -58, z: -38 },
+  { t: 15.2, x: -34, z: -24 },
+  { t: 18.6, x: -22, z: 4 },
+  { t: 21.6, x: 30, z: -44 },
+  { t: 25.4, x: 84, z: -28 },
+  { t: 25.9, x: 108, z: -6 },
+  { t: 29.5, x: 50, z: -12 },
 ];
 
 /**
@@ -93,7 +94,7 @@ export class LastWorm {
     this.berth.updateMatrixWorld(true);
     const door = (dx: number, dy: number, dz: number) => this.berth.localToWorld(new THREE.Vector3(-26 + dx, dy, 31 + dz));
     this.way = new THREE.CatmullRomCurve3(
-      [new THREE.Vector3(196, -13, -24), new THREE.Vector3(158, -7, -4), new THREE.Vector3(124, 2.6, 16), new THREE.Vector3(84, 3.4, 32), new THREE.Vector3(42, 3.4, 44), door(5, 6, 42), door(0, 11, 12), door(0, 13, -8), door(0, 13, -26)],
+      [new THREE.Vector3(-206, -13, -16), new THREE.Vector3(-168, -7, 2), new THREE.Vector3(-130, 2.6, 18), new THREE.Vector3(-86, 3.4, 28), new THREE.Vector3(-40, 3.4, 26), new THREE.Vector3(8, 3.4, 14), door(0, 6, 42), door(0, 11, 12), door(0, 13, -8), door(0, 13, -26)],
       false,
       'centripetal',
     );
