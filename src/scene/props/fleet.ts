@@ -73,7 +73,7 @@ function buildGantries(): THREE.Object3D[] {
 /**
  * Ships lifting off a launch apron one after another and climbing out of sight. With `banners`,
  * Muad'Dib's Jihad leaving Arrakis: the apron and the ships fly the Atreides green and black.
- * Without, any departure, such as the Scattering. With `landing`, the reverse: the Atreides
+ * Without, any other ships. With `landing`, the reverse: the Atreides
  * coming down to Arrakeen. Local frame as other pieces: X along the path, -Z into the
  * background; the apron is the piece's flattened pad.
  */

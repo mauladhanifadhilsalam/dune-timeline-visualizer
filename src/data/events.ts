@@ -830,7 +830,7 @@ export const EVENTS: TimelineEvent[] = [
     category: 'politics',
     importance: 2,
     summary:
-      "The hoarded spice is gone, and the God Emperor's peace goes with it. Hunger and collapse follow his death. Heretics looks back on it as history and gives no length.",
+      "The God Emperor's peace ends with him, and so does the spice that held his Empire together: he alone gave it out, and a great hoard of it lies hidden at Sietch Tabr until Odrade finds it some 1,500 years later. Hunger and collapse follow. On Arrakis the sandtrout from his body lock up the water, and the green begins to turn back into desert. Heretics looks back on it all as history and gives no length.",
   },
   {
     id: 'scattering',

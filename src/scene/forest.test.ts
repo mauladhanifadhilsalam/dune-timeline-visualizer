@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { polylineDistance } from './ecology';
-import { plan, type ForestSite, type Plant, type Sightline } from './forest';
+import { droughtAt, polylineDistance } from './ecology';
+import { deadTree, plan, type ForestSite, type Plant, type Sightline } from './forest';
 import { pathZ } from './path';
 
 const v = (x: number, z: number) => new THREE.Vector2(x, z);
@@ -87,5 +87,44 @@ describe("Leto II's forest", () => {
 
   it('is set down on the plain the river levels', () => {
     for (const p of plants) expect(p.drop).toBe(2);
+  });
+});
+
+describe('its end', () => {
+  const at = { death: 0.848, famine: 0.856, scattering: 0.86, after: 0.916 };
+
+  it('begins with his death, and leaves nothing by Heretics of Dune', () => {
+    expect(droughtAt(0.8, at)).toBe(0);
+    expect(droughtAt(at.death, at)).toBe(0);
+    expect(droughtAt(at.after, at)).toBeCloseTo(1);
+    expect(droughtAt(1, at)).toBeCloseTo(1);
+  });
+
+  it('only ever gets drier: half dead by the famine, and nearly all sand by the Scattering', () => {
+    let last = 0;
+    for (let t = 0.84; t < 0.93; t += 0.0005) {
+      const now = droughtAt(t, at);
+      expect(now).toBeGreaterThanOrEqual(last);
+      last = now;
+    }
+    expect(droughtAt(at.famine, at)).toBeGreaterThan(0.4);
+    expect(droughtAt(at.famine, at)).toBeLessThan(0.75);
+    expect(droughtAt(at.scattering, at)).toBeGreaterThan(0.85);
+  });
+
+  it('comes at one stroke where a time scale puts his death and the famine in the same year', () => {
+    const together = { ...at, famine: at.death, scattering: at.death };
+    expect(droughtAt(at.death, together)).toBe(0);
+    expect(droughtAt(at.death + 1e-6, together)).toBeGreaterThan(0.85);
+  });
+
+  it('leaves trees that are bare, but still trees', () => {
+    for (const kind of ['pine', 'broad'] as const) {
+      const g = deadTree(kind, 0);
+      g.computeBoundingBox();
+      expect(g.boundingBox!.max.y).toBeGreaterThan(12);
+      expect(g.attributes.leaf).toBeUndefined();
+      expect([...g.attributes.position.array].every(Number.isFinite)).toBe(true);
+    }
   });
 });

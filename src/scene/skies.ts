@@ -21,7 +21,7 @@ export interface SkyPalette {
   fillIntensity: number;
 }
 
-export type SkyName = 'dusk' | 'green' | 'burning' | 'cold';
+export type SkyName = 'dusk' | 'green' | 'wan' | 'burning' | 'cold';
 
 const palette = (p: {
   zenith: string;
@@ -78,6 +78,20 @@ export const SKIES: Record<SkyName, SkyPalette> = {
     fill: ['#9fb0c0', 1.1],
   }),
   /**
+   * The Famine Times: no rain any more, and the soil of a dead garden in the air. A bleached, yellow
+   * pall, the sun pale behind it, and little blue left overhead.
+   */
+  wan: palette({
+    zenith: '#0e0c0f',
+    mid: '#3a3130',
+    horizon: '#94795a',
+    sunGlow: '#e0b074',
+    fog: '#6c5846',
+    hemi: ['#a89a88', '#4d3b2a', 1.1],
+    sun: ['#ffd09a', 3.3],
+    fill: ['#a39c96', 1.0],
+  }),
+  /**
    * Rakis burning under the Honored Matres' attack: smoke over the whole sky, the sun a red coal
    * through it, the ground lit from below by fire.
    */
@@ -114,8 +128,10 @@ export const SKIES: Record<SkyName, SkyPalette> = {
 export const SKY_CHANGES: { from: { era: string } | { event: string }; sky: SkyName }[] = [
   { from: { era: 'before-jihad' }, sky: 'dusk' },
   { from: { era: 'god-emperor' }, sky: 'green' },
-  // The Famine Times: the rain stops and the desert comes back.
-  { from: { era: 'scattering' }, sky: 'dusk' },
+  // The Famine Times: the rain stops, and the wind has the soil.
+  { from: { era: 'scattering' }, sky: 'wan' },
+  // The desert is back.
+  { from: { event: 'scattering' }, sky: 'dusk' },
   { from: { event: 'rakis-destroyed' }, sky: 'burning' },
   { from: { event: 'chapterhouse-desert' }, sky: 'cold' },
 ];

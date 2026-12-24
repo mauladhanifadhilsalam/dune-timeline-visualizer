@@ -153,3 +153,40 @@ test('one of the raiders’ carriers is brought down at Sietch Tabr, and one get
   await expect.poll(async () => (await step(page, 0.5), (await heights())[1] - landed[1]), { timeout: 120_000 }).toBeGreaterThan(30);
   expect(await crashed()).toBe(true);
 });
+
+test('after Leto II the river fails, and then the people leave, one ship of them unseen', async ({ page }) => {
+  const errors = watchErrors(page);
+  await useSceneClock(page);
+  await page.goto('./?e2e#famine-times');
+  await draw(page, false);
+  await step(page, 5);
+  const shown = () =>
+    page.evaluate(() => {
+      const { props } = (window as unknown as GoldenPathWindow).__goldenPath;
+      type Piece = { group: { visible: boolean } };
+      const s = props.scattering as Piece & { hidden: { group: { position: { y: number } }; solid: { visible: boolean }[] } };
+      return {
+        river: (props.river as Piece).group.visible,
+        famine: (props.famine as Piece).group.visible,
+        leaving: s.group.visible,
+        noShip: s.hidden.solid[0].visible,
+        height: s.hidden.group.position.y,
+      };
+    });
+  // The famine stands on the bank of the river he died in, so that has to be there still.
+  expect(await shown()).toMatchObject({ river: true, famine: true, leaving: false });
+  await draw(page, true);
+  await step(page, 0.2);
+  await draw(page, false);
+
+  await page.evaluate(() => (location.hash = 'scattering'));
+  await step(page, 5);
+  expect(await shown()).toMatchObject({ river: false, famine: false, leaving: true });
+  await expect.poll(async () => (await step(page, 0.5), (await shown()).noShip), { timeout: 120_000 }).toBe(false);
+  // It went while it was in the air. The next time it is seen, it is back on the ground.
+  expect((await shown()).height).toBeGreaterThan(10);
+  await expect.poll(async () => (await step(page, 0.5), (await shown()).noShip), { timeout: 120_000 }).toBe(true);
+  await draw(page, true);
+  await step(page, 0.2);
+  expect(errors.filter((e) => /shader|program|pageerror|TypeError/i.test(e))).toEqual([]);
+});

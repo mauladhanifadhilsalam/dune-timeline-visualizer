@@ -115,7 +115,13 @@ npm run e2e       # browser tests against the build (see Tests below)
     his Royal Cart at its head and the Fish Speakers behind, up the ramp and over the bridge. From his death
     the bridge is cut, his body lies in the current below it and the sandtrout spread from it. It is the same
     body in all three, one definition, so he is the same creature enthroned, riding and falling
-  - ships of the Scattering lifting off after his death
+  - the Famine Times, on the bank of the same river after his death: the Idaho shrunk to pools in a bed of cracked
+    clay, a line of people at a storehouse that has nothing left to give out, and each of them turned away in
+    turn, small fires, graves, and an Atreides banner nobody has straightened. The books only name the famine, so
+    what is seen of it here is our own reading
+  - the Scattering: ships coming down on a field in what is sand again, people going aboard, and ships lifting
+    off, with more of them climbing all along the horizon. One of those on the ground is a no-ship, which goes
+    from sight as it climbs
   - on Rakis in *Heretics*, pilgrims walking to Keen under a Priesthood ornithopter, and then Keen in ruins and
     burning as the Honored Matres destroy the planet, their attack ships passing over; on Chapterhouse, the
     no-ship on its landing field
@@ -145,13 +151,15 @@ npm run e2e       # browser tests against the build (see Tests below)
 
   Each one only appears in the eras the books put it in. It rises from the sand as you arrive and sinks as you
   leave, so a snaking path never shows one era's props on another's horizon. Scenes (the storm, the thumper,
-  the breach, the landings, the dinner, Paul's court, his walk, the Preacher) are tighter still: they only show
+  the breach, the landings, the dinner, Paul's court, his walk, the Preacher, the famine) are tighter still: they only show
   near their own event, which lets the crowded stretches of *Dune* and *Dune Messiah* fit them all. The ground changes with the story:
   - it greens under Leto II, starting at the far end of *Children of Dune*. Seen from inside his reign the
     green runs to the horizon every way, and the Sareer is the last of the sand: woods of pine, broad trees and
     tall slender ones with clearings between, a forest along the river's far bank and round the Sareer, and open
-    meadow, scrub, palms and reeds between the path and the water (`src/scene/forest.ts`). It dries out and thins
-    away through the Famine Times
+    meadow, scrub, palms and reeds between the path and the water (`src/scene/forest.ts`). It dies back after
+    his death: grass to straw and then to cracked earth, leaves brown and then gone, trees bare and some of them
+    down, until sand has drifted over all but the dead wood at the Scattering (`droughtAt` in
+    `src/scene/ecology.ts`). The books say that the desert came back and not how fast, so the pace is ours
   - it has no worms during his reign, when he is the last of them
   - it is scorched glass after the Honored Matres burn Rakis
 
@@ -159,6 +167,7 @@ npm run e2e       # browser tests against the build (see Tests below)
   couple of seconds as you walk into a new stretch (`src/scene/skies.ts`):
   - dust-orange over Arrakis, violet overhead
   - a damp green haze over Leto II's Arrakis, under a softer, yellower sun
+  - a bleached yellow pall over the Famine Times, and dusk again as the ships leave
   - smoke-red, the ground lit by fire, as Rakis burns
   - colder and paler on Chapterhouse, the Bene Gesserit's own world
 

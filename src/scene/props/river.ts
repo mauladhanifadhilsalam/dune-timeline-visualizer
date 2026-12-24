@@ -95,11 +95,15 @@ export class IdahoRiver {
   private readonly curve: THREE.CatmullRomCurve3;
   private readonly water: THREE.Mesh;
   private readonly waterTime = { value: 0 };
+  /** 0 a river, 1 a few pools standing in its bed. */
+  private readonly failing = { value: 0 };
   private readonly bridge = new THREE.Group();
   /** The bridge as it stands until the ambush, and as the lasgun leaves it. */
   private readonly whole = new THREE.Group();
   private readonly cut = new THREE.Group();
   private broken = true;
+  /** How much of Leto II's body, and the sandtrout, the river has carried off. */
+  private gone = 0;
   private readonly body = new LetoBody();
   private readonly trout: THREE.InstancedMesh;
   private readonly troutSeed: { angle: number; reach: number; offset: number; size: number }[] = [];
@@ -124,6 +128,9 @@ export class IdahoRiver {
     const N = 160;
     const pos = new Float32Array((N + 1) * 2 * 3);
     const col = new Float32Array((N + 1) * 2 * 4);
+    // How far across the river, -1 to 1, and how far down it.
+    const reach = new Float32Array((N + 1) * 2 * 2);
+    const long = this.curve.getLength();
     const idx: number[] = [];
     const p = new THREE.Vector3();
     const t = new THREE.Vector3();
@@ -138,6 +145,7 @@ export class IdahoRiver {
       pos.set([p.x + sx * w, 0, p.z + sz * w, p.x - sx * w, 0, p.z - sz * w], i * 6);
       const a = THREE.MathUtils.smoothstep(u, 0, 0.1) * (1 - THREE.MathUtils.smoothstep(u, 0.9, 1));
       col.set([water.r, water.g, water.b, a * 0.94, water.r, water.g, water.b, a * 0.94], i * 8);
+      reach.set([1, u * long, -1, u * long], i * 4);
       if (i < N) {
         const k = i * 2;
         idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
@@ -146,6 +154,7 @@ export class IdahoRiver {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    geo.setAttribute('aReach', new THREE.BufferAttribute(reach, 2));
     geo.setIndex(idx);
     geo.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({
@@ -158,18 +167,29 @@ export class IdahoRiver {
     mat.onBeforeCompile = (shader) => {
       breathe(shader);
       shader.uniforms.uTime = this.waterTime;
+      shader.uniforms.uFailing = this.failing;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vRipple;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRipple = (modelMatrix * vec4(position, 1.0)).xz;');
+        .replace('#include <common>', '#include <common>\nattribute vec2 aReach;\nvarying vec2 vReach;\nvarying vec2 vRipple;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvReach = aReach;\nvRipple = (modelMatrix * vec4(position, 1.0)).xz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec2 vRipple;\nuniform float uTime;\n${AIR_GLSL}`)
+        .replace('#include <common>', `#include <common>\nvarying vec2 vReach;\nvarying vec2 vRipple;\nuniform float uTime;\nuniform float uFailing;\n${AIR_GLSL}`)
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
           // Threads of silt and foam drawn out along the current.
           vec2 wp = vRipple * 0.08;
           float silt = air_n2(wp * vec2(1.0, 0.4) + uTime * 0.04) * 0.6 + air_n2(wp * 3.1 - uTime * 0.07) * 0.4;
-          diffuseColor.rgb *= 0.62 + 0.5 * silt;`,
+          diffuseColor.rgb *= 0.62 + 0.5 * silt;
+          // As it fails it draws in from its banks, wanders, and at last only stands in the deep places.
+          if (uFailing > 0.0) {
+            float deep = air_n2(vec2(vReach.y * 0.021 + 3.0, 2.0));
+            float width = mix(1.0, -0.3 + 1.05 * smoothstep(0.3, 0.75, deep), smoothstep(0.0, 1.0, uFailing));
+            float bend = (air_n2(vec2(vReach.y * 0.03, 9.0)) - 0.5) * 0.9 * uFailing;
+            float shore = width - abs(vReach.x - bend) + (air_n2(vRipple * 0.16) - 0.5) * 0.35 * uFailing;
+            diffuseColor.a *= smoothstep(0.0, 0.06, shore);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.12, 0.07), uFailing * 0.75);
+            if (diffuseColor.a < 0.01) discard;
+          }`,
         )
         .replace(
           '#include <normal_fragment_maps>',
@@ -316,8 +336,8 @@ export class IdahoRiver {
     this.group.add(this.road);
   }
 
-  /** Ground height at a local point, with the plain and the channel cut, in local units. */
-  private groundLocal(x: number, z: number): number {
+  /** Ground height at a local point, with the plain and the channel cut, in local units. Valid after fit(). */
+  groundAt(x: number, z: number): number {
     const w = this.v.set(x, 0, z).applyQuaternion(this.quat).add(this.center);
     return (this.course ? riverGround(w.x, w.z, this.course) : duneHeight(w.x, w.z)) - this.center.y;
   }
@@ -330,7 +350,7 @@ export class IdahoRiver {
     const t = Math.abs((x - this.bridgeAt.x) * RIVER_ROAD.deck.x + (z - this.bridgeAt.z) * RIVER_ROAD.deck.z);
     const top = this.levelLocal + DECK_Y + 1.5;
     if (t <= ABUTMENT) return top;
-    const ground = this.groundLocal(x, z) + 0.3;
+    const ground = this.groundAt(x, z) + 0.3;
     const ramp = top + (ground - top) * THREE.MathUtils.smoothstep(t, ABUTMENT, ABUTMENT + RAMP);
     return Math.max(ground, ramp);
   }
@@ -362,7 +382,7 @@ export class IdahoRiver {
           const z = cz + flow.z * side * ROAD_HALF;
           const y = this.roadY(cx, cz);
           pos.setXYZ(v + j, x, y, z);
-          pos.setXYZ(v + 2 + j, x, Math.min(this.groundLocal(x, z), y) - 1.5, z);
+          pos.setXYZ(v + 2 + j, x, Math.min(this.groundAt(x, z), y) - 1.5, z);
         }
       }
     });
@@ -387,7 +407,7 @@ export class IdahoRiver {
     }
     const level = low - 1.5;
     this.levelLocal = level - center.y;
-    this.water.position.y = this.levelLocal;
+    this.water.position.y = this.levelLocal - 3.6 * this.failing.value;
 
     const points: THREE.Vector2[] = [];
     for (let i = 0; i < RIVER_POINTS; i++) {
@@ -426,14 +446,26 @@ export class IdahoRiver {
     this.broken = broken;
     this.whole.visible = !broken;
     this.cut.visible = broken;
-    this.body.group.visible = broken;
-    this.trout.visible = broken;
+    this.body.group.visible = broken && this.gone < 1;
+    this.trout.visible = broken && this.gone < 1;
+  }
+
+  /** The river failing after his death: `drought` as the land has it, 0 to 1. By the Famine Times only pools are left. */
+  setDrought(drought: number): void {
+    const k = Math.min(drought / 0.6, 1);
+    if (k === this.failing.value) return;
+    this.failing.value = k;
+    this.water.position.y = this.levelLocal - 3.6 * k;
+    // What was left of him goes with the water.
+    this.body.group.position.y = -16 * THREE.MathUtils.smoothstep(k, 0, 0.6);
+    this.gone = THREE.MathUtils.smoothstep(k, 0, 0.5);
+    this.setBroken(this.broken);
   }
 
   update(time: number): void {
     if (!this.group.visible) return;
     this.waterTime.value = time;
-    if (!this.broken) return;
+    if (!this.broken || this.gone === 1) return;
     const start = this.v.copy(this.bridgeAt).addScaledVector(this.flow, 20);
     for (let i = 0; i < TROUT; i++) {
       const s = this.troutSeed[i];
@@ -442,7 +474,7 @@ export class IdahoRiver {
       const reach = s.reach * k;
       const x = start.x + Math.cos(s.angle) * reach * 0.6 + this.flow.x * 40 * k;
       const z = start.z + Math.sin(s.angle) * reach * 0.6 + this.flow.z * 40 * k;
-      const size = s.size * THREE.MathUtils.smoothstep(k, 0, 0.1) * (1 - THREE.MathUtils.smoothstep(k, 0.75, 1));
+      const size = s.size * (1 - this.gone) * THREE.MathUtils.smoothstep(k, 0, 0.1) * (1 - THREE.MathUtils.smoothstep(k, 0.75, 1));
       this.m.compose(
         new THREE.Vector3(x, this.levelLocal + 0.25, z),
         this.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.angle + time * 0.3),

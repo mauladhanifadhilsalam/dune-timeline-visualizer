@@ -28,6 +28,24 @@ export interface RiverCourse {
 export type Band = [number, number, number, number];
 export const OFF: Band = [2, 2, 3, 3];
 
+/** How dry the land has got by the Famine Times, and by the Scattering; by Heretics of Dune it is all sand again. */
+const DRY_AT_FAMINE = 0.6;
+const DRY_AT_SCATTERING = 0.9;
+
+/**
+ * How far the desert has taken Leto II's green back, 0 to 1, seen from moment `t`: not at all until
+ * his death, then faster than it came. Told by where one stands in time and not by where the ground
+ * lies, since the stretch from his death to the Scattering is only a few steps of the path.
+ */
+export function droughtAt(t: number, at: { death: number; famine: number; scattering: number; after: number }): number {
+  const ramp = (a: number, b: number) => (t <= a ? 0 : t >= b ? 1 : (t - a) / (b - a));
+  return (
+    DRY_AT_FAMINE * ramp(at.death, at.famine) +
+    (DRY_AT_SCATTERING - DRY_AT_FAMINE) * ramp(at.famine, at.scattering) +
+    (1 - DRY_AT_SCATTERING) * ramp(at.scattering, at.after)
+  );
+}
+
 /** Distance from (x, z) to a polyline. */
 export function polylineDistance(x: number, z: number, pts: readonly THREE.Vector2[]): number {
   let d = Infinity;
@@ -52,6 +70,8 @@ export const eco = {
   /** How far beyond its own events the green spreads, before and after: to the horizon, seen from inside his reign. */
   uGreenReach: { value: new THREE.Vector2() },
   uGreenVis: { value: 0 },
+  /** How far the green has dried out and the sand come back over it (`droughtAt`). */
+  uDrought: { value: 0 },
   /** How shaded the ground is under Leto II's woods, and where that map lies: its corner, and one over its size. */
   uWoods: { value: null as THREE.DataTexture | null },
   uWoodsAt: { value: new THREE.Vector4() },
@@ -76,6 +96,7 @@ export const eco = {
 export const ECO_COMMON = /* glsl */ `
   uniform vec4 uGreen;
   uniform float uGreenVis;
+  uniform float uDrought;
   uniform vec4 uScorch;
   uniform float uScorchVis;
   uniform vec4 uDesert;
@@ -86,6 +107,8 @@ export const ECO_COMMON = /* glsl */ `
   uniform float uSway;
   float ecoBand(vec4 r, float t) { return smoothstep(r.x, r.y, t) * (1.0 - smoothstep(r.z, r.w, t)); }
   float greenBand(float t) { return ecoBand(uGreen + vec4(-uGreenReach.xx, uGreenReach.yy), t); }
+  // How dead what grows beside this moment is: with the drought, and at the end of the green's own stretch.
+  float wilting(float t) { return max(uDrought, smoothstep(uGreen.z + uGreenReach.y, uGreen.w + uGreenReach.y, t)); }
   // Distance to the river's centre line (very large when there is no river, or far from it).
   float riverDist(vec2 p, float margin) {
     if (uRiver.z <= 0.0 || length(p - uRiverBounds.xy) > uRiverBounds.z + margin) return 1e9;

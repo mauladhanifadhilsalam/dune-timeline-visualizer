@@ -17,7 +17,7 @@ describe('skies', () => {
     }
   });
 
-  it('follow the books: dust at dusk, Leto II’s green haze, burning Rakis, cold Chapterhouse', () => {
+  it('follow the books: dust at dusk, Leto II’s green haze, the wan famine, burning Rakis, cold Chapterhouse', () => {
     const expected: Record<string, SkyName> = {
       'butlerian-jihad': 'dusk',
       'battle-of-arrakeen': 'dusk',
@@ -25,7 +25,8 @@ describe('skies', () => {
       'god-emperor-reign': 'green',
       'arrakis-green': 'green',
       'leto-death': 'green',
-      'famine-times': 'dusk',
+      'famine-times': 'wan',
+      scattering: 'dusk',
       sheeana: 'dusk',
       'teg-awakens': 'dusk',
       'rakis-destroyed': 'burning',

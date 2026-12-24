@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createBannerPole } from './banner';
-import { SKIN, figureGeometry } from './figure';
+import { people } from './figure';
 import { Kit, batter, box, glow } from './kit';
 import { RoyalCart } from './leto';
 import { surface } from './surface';
@@ -81,23 +81,4 @@ export class GodEmperor {
       g.position.set(Math.sin(a) * r, 11.5 + (i < 2 ? 0 : 1.6) + Math.sin(time * 0.7 + i * 1.9) * 0.35, 0.5 + Math.cos(a) * r);
     });
   }
-}
-
-/** People standing (or, `bent` forward, on their knees), one draw call a part. */
-function people(at: { x: number; y: number; z: number; yaw: number; k: number }[], cloak: string, bent = 0): THREE.InstancedMesh[] {
-  const geo = figureGeometry();
-  const cloth = new THREE.MeshStandardMaterial({ color: cloak, roughness: 0.9 });
-  const skin = new THREE.MeshStandardMaterial({ color: SKIN, roughness: 0.8 });
-  const o = new THREE.Object3D();
-  return ([[geo.robe, cloth], [geo.head, skin], [geo.hood, cloth]] as const).map(([g, mat]) => {
-    const mesh = new THREE.InstancedMesh(g, mat, at.length);
-    at.forEach((p, i) => {
-      o.position.set(p.x, p.y, p.z);
-      o.rotation.set(bent, p.yaw, 0, 'YXZ');
-      o.scale.setScalar(p.k);
-      o.updateMatrix();
-      mesh.setMatrixAt(i, o.matrix);
-    });
-    return mesh;
-  });
 }

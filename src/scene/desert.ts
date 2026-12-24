@@ -87,6 +87,7 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
       uniform vec4 uPads[${MAX_PADS}];
       uniform vec4 uPadTint[${MAX_PADS}];
       varying float vGreen;
+      varying float vWilt;
       varying float vScorch;
       varying vec3 vPadCol;
       varying float vPadA;
@@ -130,6 +131,7 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
       vRiver = rm;
       vGreen = uGreenVis * greenBand(aPathT) * (1.0 - smoothstep(1000.0, 2200.0, aPathDist));
       vGreen *= (1.0 - desertMask(position.xz)) * (1.0 - rm * 0.85);
+      vWilt = wilting(aPathT);
       vScorch = uScorchVis * ecoBand(uScorch, aPathT) * (1.0 - smoothstep(180.0, 480.0, aPathDist));
       vXZ = position.xz;
       // What varies over tens of metres is worked out here, not at every pixel: drifts of paler
@@ -145,6 +147,7 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
       '#include <common>',
       /* glsl */ `#include <common>
       varying float vGreen;
+      varying float vWilt;
       varying float vScorch;
       varying vec3 vPadCol;
       varying float vPadA;
@@ -152,6 +155,7 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
       varying float vRiver;
       varying vec3 vBroad;
       ${AIR_GLSL}
+      uniform float uDrought;
       uniform sampler2D uWoods;
       uniform vec4 uWoodsAt;
       uniform vec4 uRoad;
@@ -165,14 +169,40 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
         float ridge = fract(c / 6.2831853);
         ridge = smoothstep(0.0, 0.72, ridge) * (1.0 - smoothstep(0.72, 1.0, ridge));
         return ridge * (1.0 - smoothstep(0.18, 0.7, pix));
+      }
+      // Mud dried into plates: how far (0..1) a point is into the crack round its plate, and the
+      // plate's own number. Lost with distance, as the ripples are.
+      vec2 cracks(vec2 p, float pix) {
+        vec2 cell = floor(p);
+        vec2 f = p - cell;
+        float near1 = 9.0;
+        float near2 = 9.0;
+        vec2 own = cell;
+        for (int j = -1; j <= 1; j++)
+          for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(float(i), float(j));
+            vec2 id = cell + g;
+            vec2 to = g + 0.15 + 0.7 * vec2(air_h2(id), air_h2(id + 51.0)) - f;
+            float d = length(to);
+            if (d < near1) { near2 = near1; near1 = d; own = id; }
+            else near2 = min(near2, d);
+          }
+        float gap = 1.0 - smoothstep(0.02 + pix * 0.4, 0.12 + pix, near2 - near1);
+        return vec2(gap * (1.0 - smoothstep(0.25, 0.8, pix)), air_h2(own + 9.0));
       }`,
     )
     .replace(
       '#include <color_fragment>',
       /* glsl */ `#include <color_fragment>
       float pix = length(fwidth(vXZ));
+      // Where the green has died the sand comes back over it, in drifts: first in the open, last in
+      // the hollows, and with an edge to it.
+      float lie = air_n2(vXZ * 0.016 + 13.0);
+      float hold = 0.55 * lie + 0.45 * vBroad.x;
+      float back = vWilt > 0.3 ? smoothstep(-0.06, 0.06, vWilt * 1.75 - 0.86 - hold) : 0.0;
+      float green = vGreen * (1.0 - back);
       // Ripples are deepest on open sand, and there are none on paving, grass, glass or mud.
-      float bare = (1.0 - vPadA * 0.8) * (1.0 - vGreen) * (1.0 - vScorch) * (1.0 - vRiver);
+      float bare = (1.0 - vPadA * 0.8) * (1.0 - green) * (1.0 - vScorch) * (1.0 - vRiver);
       // The finer the pattern, the sooner it is lost with distance; most of the ground skips it.
       float ripple = pix < 0.7 ? ripples(vXZ, pix) : 0.0;
       float drift = vBroad.x;
@@ -191,22 +221,36 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
       diffuseColor.rgb = diffuseColor.rgb * (1.0 - vPadA) + vPadCol * (0.7 + 0.9 * lumV);
       // A meadow, not a lawn: lush in the hollows, dry on the rises and in drifts, rough underfoot,
       // and coming up through the sand in patches where it is only beginning.
-      if (vGreen > 0.002) {
-        float lie = air_n2(vXZ * 0.016 + 13.0);
+      float grown = vGreen > 0.002 ? smoothstep(0.0, 0.34, vGreen * 1.34 - 0.34 * (0.35 * lie + 0.65 * vBroad.x)) * (1.0 - back) : 0.0;
+      if (grown > 0.002) {
         float dryness = clamp(smoothstep(0.5, 0.85, air_n2(vXZ * 0.034 + 70.0)) * 0.6 + smoothstep(0.1, 0.3, lumV) * 0.3, 0.0, 1.0);
         // Each layer of it turned another way, or the grid the noise is made on would show as a weave.
         vec2 turned = mat2(0.8, 0.6, -0.6, 0.8) * vXZ;
         float rough = pix < 1.6 ? mix(0.5, air_n2(turned * 0.43) * 0.65 + air_n2(mat2(0.28, 0.96, -0.96, 0.28) * vXZ * 1.07) * 0.35, 1.0 - smoothstep(0.3, 1.6, pix)) : 0.5;
         vec3 grass = mix(vec3(0.048, 0.108, 0.026), vec3(0.125, 0.215, 0.045), smoothstep(0.2, 0.75, lie));
         grass = mix(grass, vec3(0.31, 0.27, 0.105), dryness) * (0.62 + 0.76 * rough);
-        sandHeight += vGreen * rough * 0.24;
+        sandHeight += grown * vGreen * rough * 0.24;
         // Under the trees, needles and leaves in the shade.
         vec2 at = (vXZ - uWoodsAt.xy) * uWoodsAt.zw;
         if (at.x > 0.0 && at.x < 1.0 && at.y > 0.0 && at.y < 1.0) {
           float shade = texture2D(uWoods, at).r;
           grass = mix(grass, vec3(0.05, 0.043, 0.02) * (0.6 + 0.8 * rough), shade * 0.85);
         }
-        diffuseColor.rgb = mix(diffuseColor.rgb, grass, smoothstep(0.0, 0.34, vGreen * 1.34 - 0.34 * (0.35 * lie + 0.65 * vBroad.x)));
+        // It dies as it stands, bleached to straw; then there is only the soil, cracked.
+        if (vWilt > 0.002) {
+          vec3 straw = mix(vec3(0.27, 0.185, 0.085), vec3(0.42, 0.315, 0.15), smoothstep(0.25, 0.75, rough)) * (0.75 + 0.5 * lie);
+          grass = mix(grass, straw, smoothstep(0.0, 0.5, vWilt * 1.5 - 0.35 * lie));
+          float gone = smoothstep(-0.14, 0.14, vWilt * 1.5 - 0.5 - (0.75 * hold + 0.25 * rough));
+          if (gone > 0.002) {
+            // Only where water last stood does it split into plates; elsewhere it is blown bare.
+            float split = smoothstep(0.55, 1.0, gone) * smoothstep(0.42, 0.62, air_n2(vXZ * 0.027 + 31.0));
+            vec2 mud = pix < 1.4 && split > 0.01 ? cracks(turned * 0.27 + (rough - 0.5) * 0.5, pix * 0.27) : vec2(0.0, 0.5);
+            vec3 soil = vec3(0.265, 0.18, 0.108) * (0.7 + 0.3 * mix(rough, mud.y, split) + 0.4 * lie) * (1.0 - 0.5 * mud.x * split);
+            grass = mix(grass, soil, gone);
+            sandHeight -= grown * gone * (mud.x * split * 0.12 + rough * 0.14);
+          }
+        }
+        diffuseColor.rgb = mix(diffuseColor.rgb, grass, grown);
       }
       // The Royal Road: paving, sunk in the grass at its edges, and lost under it at its ends.
       if (uRoadOn > 0.002) {
@@ -224,8 +268,18 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
         }
       }
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.045, 0.04), vScorch);
-      // Wet mud on the banks.
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.11, 0.07), vRiver * 0.75);`,
+      // Wet mud on the banks; and when the river fails its bed dries, pale, and splits into plates.
+      if (vRiver > 0.002) {
+        vec3 mud = vec3(0.16, 0.11, 0.07);
+        float parched = uDrought > 0.05 ? smoothstep(0.08, 0.5, uDrought) : 0.0;
+        if (parched > 0.0) {
+          vec2 plate = cracks(vXZ * 0.15 + (lie - 0.5) * 2.0, pix * 0.15);
+          vec3 clay = mix(vec3(0.31, 0.225, 0.145), vec3(0.45, 0.34, 0.225), plate.y) * (0.8 + 0.4 * vBroad.x);
+          mud = mix(mud, clay * (1.0 - 0.55 * plate.x), parched);
+          sandHeight -= vRiver * parched * plate.x * 0.3;
+        }
+        diffuseColor.rgb = mix(diffuseColor.rgb, mud, vRiver * (0.75 + 0.2 * parched));
+      }`,
     )
     .replace(
       '#include <roughnessmap_fragment>',
@@ -576,10 +630,13 @@ export interface Desert {
   setRiver: (river: RiverCourse | null) => void;
   /** 0..1: how thick the glowing spice motes hang in the air around the camera. */
   setSpice: (level: number) => void;
-  /** 0..1 each: how much of the green and scorched bands show, given where the camera is in time. */
   /** The Royal Road, painted on the ground from one end to the other, faded in by `amount`. */
   setRoad: (road: [THREE.Vector2, THREE.Vector2] | null, amount: number) => void;
-  setEcologyVisibility: (green: number, scorch: number, reach: [number, number]) => void;
+  /**
+   * How much of the green and scorched bands show (0..1 each), how far the green spreads beyond its
+   * own stretch, and how far it has dried out (0..1), given where the camera is in time.
+   */
+  setEcologyVisibility: (green: number, scorch: number, reach: [number, number], drought: number) => void;
   /** Turn the sun, over a couple of seconds, to stand beside a view looking along `heading`. */
   turnLight: (heading: number, dt: number) => void;
   /** Whether the sun casts shadows. */
@@ -669,6 +726,7 @@ export function createDesert(path: GoldenPath): Desert {
   let spiceTarget = 0;
   let greenTarget = 0;
   let scorchTarget = 0;
+  let droughtTarget = 0;
   const reachTarget = new THREE.Vector2();
   let wind = true;
   let windTime = 0;
@@ -705,6 +763,7 @@ export function createDesert(path: GoldenPath): Desert {
       spice.points.visible = spiceLevel > 0.01;
       eco.uGreenVis.value += (greenTarget - eco.uGreenVis.value) * Math.min(dt * 1.2, 1);
       eco.uScorchVis.value += (scorchTarget - eco.uScorchVis.value) * Math.min(dt * 1.2, 1);
+      eco.uDrought.value += (droughtTarget - eco.uDrought.value) * Math.min(dt * 1.2, 1);
       eco.uGreenReach.value.lerp(reachTarget, Math.min(dt * 1.2, 1));
       eco.uSway.value = windTime;
       forest.show();
@@ -759,11 +818,12 @@ export function createDesert(path: GoldenPath): Desert {
       if (road) eco.uRoad.value.set(road[0].x, road[0].y, road[1].x, road[1].y);
       eco.uRoadOn.value = road ? amount : 0;
     },
-    setEcologyVisibility(green, scorch, reach) {
+    setEcologyVisibility(green, scorch, reach, drought) {
       // Eased, so stepping across an era boundary grows the forest rather than switching it on.
       greenTarget = green;
       scorchTarget = scorch;
       reachTarget.set(...reach);
+      droughtTarget = drought;
     },
     plantForest(site) {
       const { river } = site;

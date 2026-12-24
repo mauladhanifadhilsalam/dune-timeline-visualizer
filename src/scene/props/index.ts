@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Resolved } from '../../timeline/model';
 import type { Placement } from '../../timeline/placement';
 import { duneHeight, foremostPads, type Desert, type Pad } from '../desert';
-import { polylineDistance, type Band } from '../ecology';
+import { droughtAt, polylineDistance, type Band } from '../ecology';
 import type { Circle as Clearing, Sightline } from '../forest';
 import { rng } from '../noise';
 import { GoldenPath, makeFrame } from '../path';
@@ -10,6 +10,8 @@ import { eventLabelLift, eventLightHeight } from '../timeline';
 import { Arrakeen } from './arrakeen';
 import { bannerClock } from './banner';
 import { SareerCitadel, buildKeep } from './citadels';
+import { Exodus } from './exodus';
+import { FamineTimes } from './famine';
 import { Fleet } from './fleet';
 import { BATTLE_SEEN, ShieldWallBreach } from './battle';
 import { ImperialCamp } from './camp';
@@ -58,6 +60,8 @@ interface Piece extends SetPiece {
   window?: [number, number];
   /** The stretch of path nearer its own event than any other. */
   own?: [number, number];
+  /** For a landmark that outlasts its eras: how far along the path (t) it still stands. */
+  lingersTo?: number;
   /** Resting transform from the last layout, before presence and visibility are applied. */
   base?: { center: THREE.Vector3; quat: THREE.Quaternion };
   /** Fits parts of the piece to the dunes once its place is known. */
@@ -167,7 +171,8 @@ export class WorldProps {
   private readonly sietch = new Sietch();
   private readonly pilgrims = new Pilgrims();
   private readonly noShip = new NoShip();
-  private readonly scattering = new Fleet({ banners: false, styles: ['hauler', 'lion', 'hauler', 'brute', 'hauler'] });
+  private readonly famine = new FamineTimes((x, z) => this.river.groundAt(x, z));
+  private readonly scattering = new Exodus();
   /** Three frigates onto Arrakeen's field, which is about 58 across, flags round its rim. */
   private readonly arrival = new Fleet({
     banners: true,
@@ -348,6 +353,10 @@ export class WorldProps {
           break;
         case 'no-ship':
           piece.object = this.noShip.group;
+          break;
+        case 'famine-times':
+          piece.object = this.famine.group;
+          piece.fit = (c) => this.famine.fit(c);
           break;
         case 'scattering-fleet':
           piece.object = this.scattering.group;
@@ -729,6 +738,8 @@ export class WorldProps {
       if (piece.moment !== undefined) piece.window = around(k, piece.moment);
       const last = piece.through === undefined ? undefined : p.events.get(piece.through)?.t;
       if (piece.window && last !== undefined) piece.window[1] = around(ts.indexOf(last), 0)[1];
+      const lingers = piece.lingers === undefined ? undefined : p.events.get(piece.lingers)?.t;
+      piece.lingersTo = lingers === undefined ? undefined : around(ts.indexOf(lingers), 0)[1];
     }
   }
 
@@ -739,10 +750,13 @@ export class WorldProps {
    */
   private sightlines(p: Placement): Sightline[] {
     const out: Sightline[] = [];
+    const death = p.events.get('leto-death')?.t;
     for (const piece of this.pieces) {
       const t = p.events.get(piece.event)?.t;
       const base = piece.base;
       if (t === undefined || !base || piece.moment === undefined || piece.side === 'near' || !piece.grounded) continue;
+      // What comes after his death is seen among dead wood, and has no way cut to it through the living.
+      if (death !== undefined && t > death) continue;
       const from = this.path.frameAt(t, this.frame).pos;
       const extent = Math.max(...piece.footprint.map((c) => Math.hypot(c.x, c.z) + c.r));
       out.push({
@@ -940,10 +954,21 @@ export class WorldProps {
    */
   private greenReach(focusT: number): [number, number] {
     const t = (id: string) => this.placement?.events.get(id)?.t;
-    const [before, first, last, after] = [t('leto-ascends'), t('god-emperor-reign'), t('leto-death'), t('scattering')];
-    if (before === undefined || first === undefined || last === undefined || after === undefined) return [0, 0];
-    const k = this.presence * THREE.MathUtils.smoothstep(focusT, before, first) * (1 - THREE.MathUtils.smoothstep(focusT, last, after));
-    return [0.14 * k, 0.09 * k];
+    const [before, first, last, scattering, after] = [t('leto-ascends'), t('god-emperor-reign'), t('leto-death'), t('scattering'), t('sheeana')];
+    if (before === undefined || first === undefined || last === undefined || scattering === undefined || after === undefined) return [0, 0];
+    const ramp = THREE.MathUtils.smoothstep;
+    const k = this.presence * ramp(focusT, before, first);
+    const over = 1 - ramp(focusT, last, scattering);
+    // What is dead of it still lies about at the Scattering, a little way on from there.
+    return [0.14 * k * over, k * (0.03 + 0.06 * over) * (1 - ramp(focusT, scattering, after))];
+  }
+
+  /** How far the desert has taken the green back by now: from Leto II's death on, all the way by Heretics of Dune. */
+  private drought(focusT: number): number {
+    const t = (id: string) => this.placement?.events.get(id)?.t;
+    const [death, famine, scattering, after] = [t('leto-death'), t('famine-times'), t('scattering'), t('sheeana')];
+    if (death === undefined || famine === undefined || scattering === undefined || after === undefined) return 0;
+    return droughtAt(focusT, { death, famine, scattering, after });
   }
 
   /** Green from the start of Leto II's reign, full by the novel's time, fading in the Famine Times. */
@@ -997,7 +1022,8 @@ export class WorldProps {
     for (const piece of this.pieces) {
       const w = piece.window;
       const near = !w || (focusT >= w[0] && focusT <= w[1]);
-      const target = era !== null && piece.eras.includes(era) && near ? 1 : 0;
+      const late = piece.lingersTo !== undefined && focusT > piece.own![0] && focusT <= piece.lingersTo;
+      const target = (era !== null && piece.eras.includes(era) && near) || late ? 1 : 0;
       const ease = w ? quick : slow;
       piece.vis = (piece.vis ?? 0) + (target - (piece.vis ?? 0)) * ease;
       if (Math.abs(target - piece.vis) < 1e-3) piece.vis = target;
@@ -1018,7 +1044,8 @@ export class WorldProps {
     this.sietch.update(time);
     this.pilgrims.update(time);
     this.noShip.update(time);
-    this.scattering.update(time + 7, dt, this.dust, this.exhaust);
+    this.famine.update(time, dt, this.smoke, this.spice);
+    this.scattering.update(time, dt, this.dust, this.exhaust);
     this.arrival.update(time, dt, this.dust, this.exhaust, this.arrivedAt(this.arrivalPiece, focusT, settled));
     this.preacher.update(time);
     this.falls.update(time, dt, this.smoke, this.spice, this.dust, this.exhaust, this.arrivedAt(this.fallsPiece, focusT, settled));
@@ -1062,7 +1089,9 @@ export class WorldProps {
     const before = this.placement?.events.get('teg-awakens')?.t;
     const scorchVis =
       burnt === undefined || before === undefined ? 0 : THREE.MathUtils.clamp((focusT - before) / Math.max(burnt - before, 1e-6), 0, 1);
-    this.desert.setEcologyVisibility(this.greenVisibility(focusT), scorchVis, this.greenReach(focusT));
+    const drought = this.drought(focusT);
+    this.desert.setEcologyVisibility(this.greenVisibility(focusT), scorchVis, this.greenReach(focusT), drought);
+    this.river.setDrought(drought);
 
     // Spice in the air follows the era the camera is looking at.
     if (era !== null) {

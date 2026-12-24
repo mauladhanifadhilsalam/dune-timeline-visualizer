@@ -70,6 +70,26 @@ describe('set pieces', () => {
     }
   });
 
+  it('linger, when they do, only into the era after their own', () => {
+    const at = (id: string) => EVENTS.findIndex((e) => e.id === id);
+    const res = resolve({ eras: ERAS, events: EVENTS, novels: NOVELS, lifelines: LIFELINES, contradictions: CONTRADICTIONS }, 'battle');
+    const era = (id: string) => res.byId.get(id)!.eraIndex;
+    const lingering = SET_PIECES.filter((x) => x.lingers);
+    expect(lingering.map((p) => p.kind)).toContain('idaho-river');
+    for (const p of lingering) {
+      expect(at(p.lingers!), p.kind).toBeGreaterThan(at(p.event));
+      expect(era(p.lingers!) - era(p.event), p.kind).toBe(1);
+      expect(p.eras, p.kind).not.toContain(res.eras[era(p.lingers!)].id);
+    }
+  });
+
+  it('give the Famine Times and the Scattering a scene each', () => {
+    // They stand twenty steps apart on the path, and once shared one.
+    for (const id of ['famine-times', 'scattering']) {
+      expect(SET_PIECES.filter((p) => p.event === id && p.moment === 0), id).toHaveLength(1);
+    }
+  });
+
   it('show something at every moment of Dune Messiah told on the page', () => {
     // The peak of Paul's reign once stood empty between the stone burner and his walk into the desert.
     const told = EVENTS.filter((e) => e.novel === 'messiah' && e.mode === 'depicted');

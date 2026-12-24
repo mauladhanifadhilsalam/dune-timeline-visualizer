@@ -2,6 +2,7 @@ import { CAMP_PAD } from './camp';
 import { CHAMBER_RAISE, LEDGE } from './chamber';
 import { COURT_RAISE } from './court';
 import { CROSSING_ROCK } from './crossing';
+import { FAMINE_SITE } from './famine';
 import { RIVER_FOOTPRINT } from './river';
 import { RAID_FOOTPRINT, RAID_PAD } from './raid';
 import { SIETCH_MOUTH } from './sietch';
@@ -36,6 +37,7 @@ export type PieceKind =
   | 'sietch'
   | 'pilgrims'
   | 'no-ship'
+  | 'famine-times'
   | 'scattering-fleet'
   | 'atreides-landing'
   | 'preacher'
@@ -74,6 +76,11 @@ export interface SetPiece {
   moment?: number;
   /** A moment that lasts: shown on through every event from its own to this later one. */
   through?: string;
+  /**
+   * A landmark that outlasts its eras: it still stands, as time has left it, through this later event.
+   * Nothing that shows at that event may need its ground, since placement does not keep it clear.
+   */
+  lingers?: string;
   /**
    * Stands inside another piece rather than on ground of its own: in the frame of the first piece
    * of this kind, at this offset, and is not placed. Its footprint is the ground it uses there.
@@ -157,6 +164,8 @@ export const SET_PIECES: SetPiece[] = [
     kind: 'idaho-river',
     event: 'leto-death',
     eras: ['god-emperor'],
+    // Drying up, and the bridge as it was left.
+    lingers: 'famine-times',
     // Its bend about 150 behind the event, across a plain the camera can see over; slid along so
     // the bridge stands left of the event's light, in the part of the view its card leaves free.
     along: 70,
@@ -473,18 +482,35 @@ export const SET_PIECES: SetPiece[] = [
     note: 'A wild maker in the deep desert of Children of Dune, where the blind Preacher wanders.',
   },
   {
+    kind: 'famine-times',
+    event: 'famine-times',
+    eras: ['scattering'],
+    moment: 0,
+    // On the near bank of the failing river, over its bend.
+    site: { in: 'idaho-river', ...FAMINE_SITE },
+    lateral: 0,
+    footprint: [
+      { x: 56, z: 0, r: 24 },
+      { x: 0, z: 13, r: 14 },
+      { x: -70, z: 12, r: 24 },
+    ],
+    note: "The Famine Times: a line at the door of Leto II's emptied storehouse, each turned away in turn, and others digging in the bed of the Idaho River for the last of its water. The books only name the famine; the scene is our own.",
+  },
+  {
     kind: 'scattering-fleet',
     event: 'scattering',
     eras: ['scattering'],
-    along: 60,
-    lateral: 200,
+    // Only at its own event: at the one before, the river still runs where the field will be.
+    moment: 0,
+    along: 40,
+    lateral: 170,
     footprint: [
-      { x: -70, z: -10, r: 85 },
-      { x: 70, z: -10, r: 85 },
+      { x: -72, z: -6, r: 88 },
+      { x: 72, z: -6, r: 88 },
     ],
-    pad: { tint: '#4b443d', amount: 0.6 },
-    padRadius: 150,
-    note: "Ships of the Scattering lifting off: after Leto II's death, humanity flees outward into the unknown universe, beyond the reach of any one prescience.",
+    pad: { tint: '#5d4a3a', amount: 0.55 },
+    padRadius: 190,
+    note: "The Scattering: after Leto II's death, humanity flees outward into the unknown universe, beyond the reach of any one prescience. Whatever would fly comes down, fills and goes; one is a no-ship, which goes from sight as it climbs; and more go up all along the horizon.",
   },
   {
     kind: 'pilgrims',

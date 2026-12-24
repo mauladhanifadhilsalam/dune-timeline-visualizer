@@ -222,7 +222,7 @@ interface Clump {
   r: [number, number, number];
 }
 
-/** A colour on every vertex, and in `leaf` whether it is foliage. */
+/** A colour on every vertex, and in `leaf` whether it is foliage: 0 wood, 1 a crown, 0.6 fronds, 0.5 blades (which do not fall). */
 function paint(geo: THREE.BufferGeometry, leaf: number, color: (x: number, y: number, z: number) => THREE.Color): THREE.BufferGeometry {
   const pos = geo.attributes.position;
   const c = new Float32Array(pos.count * 3);
@@ -353,7 +353,7 @@ function palm(): THREE.BufferGeometry {
   for (let i = 0; i < pos.length; i += 3) n.set((pos[i] - top.x) * 0.16, 1, (pos[i + 2] - top.z) * 0.16).normalize().toArray(normals, i);
   head.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   const [d, l] = [new THREE.Color('#2f4420'), new THREE.Color('#7d9145')];
-  paint(head, 0.5, (x, _y, z) => d.clone().lerp(l, Math.min(Math.hypot(x - top.x, z - top.z) / 5, 1)));
+  paint(head, 0.6, (x, _y, z) => d.clone().lerp(l, Math.min(Math.hypot(x - top.x, z - top.z) / 5, 1)));
   return mergeGeometries([trunk, mergeVertices(head)]);
 }
 
@@ -429,15 +429,75 @@ function model(kind: Species, tier: Plant['tier'], form: number): THREE.BufferGe
   }
 }
 
-/** A tree as it is drawn, with a far simpler one in front of it in the same geometry to throw its shadow. */
-interface Drawn {
-  full: THREE.BufferGeometry;
-  /** How many of its indices are the simple one's. */
-  simple: number;
+/** What is left of a tree when its leaves are gone, beside the trunk it had: dead limbs, reaching up and out. */
+function bones(kind: Species, tier: Plant['tier'], form: number): THREE.BufferGeometry {
+  const rand = rng(91 + form * 13);
+  const count = [13, 7, 5][tier];
+  const sides = tier ? 3 : 4;
+  // The first of them on the trunk, the last, how far out they reach and how steeply they climb.
+  const [y0, y1, reach, climb, hex, stem] = (
+    {
+      pine: [form ? 12 : 9, 24, form ? 6.5 : 5, 0.35, '#6b5746', 0.3],
+      broad: [5.5, 9, 7.5, 1.05, '#75685a', 0.42],
+      slender: [7, 23, 2.6, 1.5, '#a09680', 0.2],
+    } as Record<string, [number, number, number, number, string, number]>
+  )[kind];
+  const mid = (y: number) => (kind === 'pine' ? Math.sin(y * 0.13 + form * 2.6) * 1.5 - form * 0.75 : 0.15);
+  const out: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < count; i++) {
+    const u = i / (count - 1);
+    const y = y0 + (y1 - y0) * u;
+    const a = i * 2.4 + rand() * 0.9;
+    const long = reach * (0.55 + rand() * 0.6) * (kind === 'broad' ? 1 : 1.15 - 0.6 * u);
+    const at = (k: number, up: number, turn = 0): [number, number, number] => [mid(y) + Math.cos(a + turn) * long * k, y + long * climb * up, Math.sin(a + turn) * long * k];
+    // Each bends upward along its length; some fork.
+    out.push(limb(tier === 2 ? [at(0, 0), at(1, 1)] : [at(0, 0), at(0.55, 0.36), at(1, 1.05)], stem * (1.15 - 0.4 * u), 0.05, sides, hex));
+    if (tier === 0 || i % 2) out.push(limb([at(0.5, 0.33), at(0.95, 0.5 + 0.4 * rand(), 0.55 * (i % 2 ? 1 : -1))], stem * 0.55, 0.04, 3, hex));
+  }
+  return mergeGeometries(out);
 }
 
-function withShadow(tree: THREE.BufferGeometry, simple: THREE.BufferGeometry): Drawn {
-  return { full: mergeGeometries([simple, tree]), simple: simple.index!.count };
+/** One of the forest's trees long dead: its trunk and what limbs it kept, for a scene to stand up or lay down. */
+export function deadTree(kind: 'pine' | 'broad', form: number): THREE.BufferGeometry {
+  const tree = model(kind, 0, form);
+  const { index, leaves } = sortLeaves(tree);
+  tree.setIndex(index.slice(leaves));
+  const geo = mergeGeometries([tree, bones(kind, 0, form)]).toNonIndexed();
+  geo.deleteAttribute('leaf');
+  return geo;
+}
+
+/**
+ * A tree as it is drawn: all of it in one geometry, of which only one run of triangles is ever drawn.
+ * First a far simpler tree, to throw its shadow, and then the tree itself; and each in the same
+ * order, its leaves, its wood, and the dead limbs that show once the leaves have gone. So either can
+ * be drawn alive, dying or bare. In indices, where each of those begins; all 0 for what has no parts.
+ */
+interface Drawn {
+  full: THREE.BufferGeometry;
+  shadow: { wood: number; dead: number };
+  tree: { leaves: number; wood: number; dead: number };
+}
+
+/** The leaves of a model first, and then the rest of it. */
+function sortLeaves(geo: THREE.BufferGeometry): { index: number[]; leaves: number } {
+  const leaf = geo.attributes.leaf;
+  const old = Array.from(geo.index!.array);
+  const tri = (keep: (v: number) => boolean) => old.filter((_, i) => keep(leaf.getX(old[i - (i % 3)])));
+  const crown = tri((v) => v > 0.25);
+  return { index: [...crown, ...tri((v) => v <= 0.25)], leaves: crown.length };
+}
+
+function inParts(kind: Species, tier: Plant['tier'], form: number): Drawn {
+  const parts = (t: Plant['tier']) => {
+    const tree = model(kind, t, form);
+    const { index, leaves } = sortLeaves(tree);
+    tree.setIndex(index);
+    return { geo: kind === 'scrub' ? tree : mergeGeometries([tree, bones(kind, t, form)]), wood: leaves, dead: index.length };
+  };
+  const [far, near] = [parts(2), parts(tier)];
+  const from = far.geo.index!.count;
+  return { full: mergeGeometries([far.geo, near.geo]), shadow: { wood: far.wood, dead: far.dead }, tree: { leaves: from, wood: from + near.wood, dead: from + near.dead } };
 }
 
 // ---------------------------------------------------------------------------------------- drawing
@@ -451,21 +511,33 @@ function growing(shader: THREE.WebGLProgramParametersWithUniforms, sway: boolean
       /* glsl */ `#include <common>
       ${ECO_COMMON}
       uniform vec4 uPads[${MAX_PADS}];
-      // Where on the path it stands beside, its own number, and how far the river's plain drops it.
-      attribute vec3 aPlant;
+      // Where on the path it stands beside, its own number, how far the river's plain drops it, and
+      // whether it grows low: grass, reeds and scrub, not a tree.
+      attribute vec4 aPlant;
       attribute float leaf;
       varying vec3 vTree;
       varying float vLeaf;
       varying float vSeed;
-      varying float vDry;`,
+      varying float vDry;
+      // One dead tree in four comes down: how far over it is.
+      mat2 felled(float dry) {
+        float a = (1.0 - aPlant.w) * step(0.74, fract(aPlant.y * 17.0)) * smoothstep(0.0, 0.2, dry - 0.3 - 0.25 * aPlant.y) * 1.45;
+        return mat2(cos(a), -sin(a), sin(a), cos(a));
+      }`,
+    )
+    .replace(
+      '#include <beginnormal_vertex>',
+      /* glsl */ `#include <beginnormal_vertex>
+      objectNormal.xy = felled(wilting(aPlant.x)) * objectNormal.xy;`,
     )
     .replace(
       '#include <begin_vertex>',
       /* glsl */ `#include <begin_vertex>
       {
         float g = uGreenVis * greenBand(aPlant.x);
-        // The last of the green goes brown before it goes.
-        vDry = smoothstep(0.0, 0.75, smoothstep(uGreen.z + uGreenReach.y, uGreen.w + uGreenReach.y, aPlant.x));
+        vDry = wilting(aPlant.x);
+        // Grass, reeds and scrub go first, one here and one there; of the trees, some come down.
+        g *= 1.0 - aPlant.w * smoothstep(0.0, 0.25, vDry * 1.15 - 0.2 - aPlant.y * 0.8);
         vec2 root = instanceMatrix[3].xz;
         for (int i = 0; i < ${MAX_PADS}; i++)
           if (uPads[i].z > 0.0) g *= smoothstep(uPads[i].z * 0.8, uPads[i].z, length(root - uPads[i].xy));
@@ -474,6 +546,7 @@ function growing(shader: THREE.WebGLProgramParametersWithUniforms, sway: boolean
         vSeed = aPlant.y;
         ${sway ? 'transformed.xz += leaf * position.y * position.y * 0.0011 * vec2(sin(uSway * 1.3 + aPlant.y * 40.0 + position.x), sin(uSway * 1.05 + aPlant.y * 31.0 + position.z));' : ''}
         transformed *= clamp(g * 1.5 - aPlant.y * 0.5, 0.0, 1.0);
+        transformed.xy = felled(vDry) * transformed.xy;
         transformed.y -= aPlant.z * uRiver.z / length(instanceMatrix[1].xyz);
       }`,
     );
@@ -517,7 +590,9 @@ function foliage(grain: number, sheet: boolean): THREE.MeshStandardMaterial {
           float hue = fract(vSeed * 7.13);
           diffuseColor.rgb *= mix(vec3(0.86, 0.98, 1.0), vec3(1.22, 1.04, 0.8), hue);
           float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-          diffuseColor.rgb = mix(diffuseColor.rgb, lum * vec3(1.75, 1.05, 0.5), vDry * (0.55 + 0.4 * hue));
+          diffuseColor.rgb = mix(diffuseColor.rgb, lum * vec3(1.75, 1.05, 0.5), smoothstep(0.0, 0.5, vDry) * (0.6 + 0.4 * hue));
+          // Then they fall, a branch at a time.
+          if (vLeaf > 0.55 && vDry > 0.2 && bunch * 0.65 + fine * 0.35 < smoothstep(0.2, 0.9, vDry + (hue - 0.5) * 0.2)) discard;
         }`,
       )
       .replace(
@@ -543,6 +618,8 @@ export interface Forest {
 }
 
 const CELL = 260;
+/** The drought at which the last leaves are off the trees, and need not be drawn. */
+const BARE = 0.88;
 
 const formOf = (p: Plant) => (p.kind === 'pine' || p.kind === 'broad' || p.kind === 'slender' ? Math.floor(p.seed * 97) % 2 : 0);
 
@@ -610,31 +687,36 @@ export function createForest(): Forest {
         const { kind, tier } = list[0];
         const form = formOf(list[0]);
         const flat = kind === 'palm' || kind === 'grass' || kind === 'reed';
+        const low = kind === 'scrub' || kind === 'grass' || kind === 'reed';
         const name = flat ? kind : `${kind} ${tier} ${form}`;
         // Far scrub throws no shadow of its own: the forest floor is dark under it already.
         const shades = tier < (kind === 'scrub' ? 1 : 2) && kind !== 'grass' && kind !== 'reed';
-        if (!models.has(name)) models.set(name, shades && !flat ? withShadow(model(kind, tier, form), model(kind, 2, form)) : { full: model(kind, tier, form), simple: 0 });
-        const { full, simple } = models.get(name)!;
+        if (!models.has(name)) models.set(name, flat ? { full: model(kind, tier, form), shadow: { wood: 0, dead: 0 }, tree: { leaves: 0, wood: 0, dead: 0 } } : inParts(kind, tier, form));
+        const { full, shadow, tree } = models.get(name)!;
         const geo = full.clone();
-        const data = new Float32Array(list.length * 3);
+        const data = new Float32Array(list.length * 4);
         const mesh = new THREE.InstancedMesh(geo, flat ? sheet : leaves[tier], list.length);
         let [from, to] = [Infinity, -Infinity];
         list.forEach((p, i) => {
           const t = tAtX(p.x);
           from = Math.min(from, t);
           to = Math.max(to, t);
-          data.set([t, p.seed, p.drop], i * 3);
+          data.set([t, p.seed, p.drop, low ? 1 : 0], i * 4);
           q.setFromEuler(e.set(p.lean, p.yaw, p.lean * 0.6));
           const wide = p.size * (0.9 + 0.25 * ((p.seed * 13) % 1));
           mesh.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y - 0.7 * p.size, p.z), q, new THREE.Vector3(wide, p.size, wide)));
         });
-        geo.setAttribute('aPlant', new THREE.InstancedBufferAttribute(data, 3));
+        geo.setAttribute('aPlant', new THREE.InstancedBufferAttribute(data, 4));
         mesh.computeBoundingSphere();
         mesh.name = `forest ${name}`;
         mesh.castShadow = shades;
-        if (simple) {
-          mesh.onBeforeRender = () => geo.setDrawRange(simple, Infinity);
-          mesh.onBeforeShadow = () => geo.setDrawRange(0, simple);
+        if (tree.leaves) {
+          mesh.onBeforeRender = () => {
+            const dry = eco.uDrought.value;
+            const start = dry > BARE && !low ? tree.wood : tree.leaves;
+            geo.setDrawRange(start, dry > 0.02 ? Infinity : tree.dead - start);
+          };
+          mesh.onBeforeShadow = () => (eco.uDrought.value > 0.5 && !low ? geo.setDrawRange(shadow.wood, tree.leaves - shadow.wood) : geo.setDrawRange(0, shadow.dead));
         }
         mesh.receiveShadow = true;
         mesh.customDepthMaterial = shade;
