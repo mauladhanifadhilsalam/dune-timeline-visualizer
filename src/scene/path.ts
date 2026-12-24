@@ -1,19 +1,42 @@
 import * as THREE from 'three';
 
+/**
+ * Land let in along Children of Dune, whose events stood too close together for a scene each:
+ * between these two points of the land as it was, it is drawn out by this much.
+ */
+const LET_IN = { from: 778, to: 1040, by: 365 };
+
 /** Half-length of the path along world X. */
-export const PATH_HALF_X = 2000;
+export const PATH_HALF_X = 2000 + LET_IN.by / 2;
 /** Height the path floats at above the valley floor. */
 export const PATH_Y = 16;
 
+/**
+ * Where in the land as it was a world x falls. The path's bends, the dunes and the woods all go by
+ * this, so letting land in moves what lies either side of it and changes nothing there.
+ */
+export function landX(x: number): number {
+  const { from, to, by } = LET_IN;
+  const at = x + by / 2;
+  // How much of it lies before this point: evenly along it, but for easing in and out at the ends,
+  // so that neither the path nor a dune has a kink there.
+  const k = Math.min(Math.max((at - from) / (to - from + by), 0), 1);
+  const near = Math.min(k, 1 - k);
+  const EASE = 0.2;
+  const past = near < EASE ? near ** 2 / (2 * EASE * (1 - EASE)) : (near - EASE / 2) / (1 - EASE);
+  return at - by * (k < 0.5 ? past : 1 - past);
+}
+
 /** Ground-plane centreline of the path. The desert carves a valley along it. */
-export function pathZ(x: number): number {
+export function pathZ(worldX: number): number {
+  const x = landX(worldX);
   // Long, shallow bends: a path that doubles back tightly leaves pockets behind its events too
   // narrow for the scenery that belongs there.
   return 140 * Math.sin((x / 900) * Math.PI * 2) + 22 * Math.sin((x / 340) * Math.PI * 2 + 1.3);
 }
 
 function pathY(x: number): number {
-  return PATH_Y + 3.5 * Math.sin((x / 410) * Math.PI * 2 + 0.6);
+  return PATH_Y + 3.5 * Math.sin((landX(x) / 410) * Math.PI * 2 + 0.6);
 }
 
 export interface PathFrame {

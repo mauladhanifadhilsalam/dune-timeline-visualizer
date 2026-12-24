@@ -74,6 +74,13 @@ export interface Resolved {
  * events but the two largest pieces, the Sareer and the Idaho River.
  */
 const ROOM: Record<string, number> = { muaddib: 3.5, 'atreides-empire': 1.5, 'god-emperor': 1.5 };
+/**
+ * The same for each step to an event of one novel, over its era's: Children of Dune crowds seven
+ * scenes into one year. The path is longer by just what this takes (`LET_IN` in scene/path.ts),
+ * and `RANKED` is the share of it that goes by steps so that no other step or era gets any less.
+ */
+const ROOM_IN: Record<string, number> = { children: 3.5 };
+const RANKED = 0.6237;
 
 export function resolve(input: TimelineInput, reckoning: Reckoning): Resolved {
   const d = shiftFor(reckoning);
@@ -158,10 +165,11 @@ export function resolve(input: TimelineInput, reckoning: Reckoning): Resolved {
     while (i > 0 && eras[i].s0 > year) i--;
     return eras[i].id;
   };
+  const inNovel = new Map(events.map((e) => [e.s, ROOM_IN[e.novel]]));
   const narrative = narrativeScale(
     events.flatMap((e) => (e.sEnd > e.s ? [e.s, e.sEnd] : [e.s])),
     eras.map((e) => e.s0).concat(max),
-    { stepWeight: (year) => ROOM[eraAt(year)] ?? 1 },
+    { rankWeight: RANKED, stepWeight: (year) => inNovel.get(year) ?? ROOM[eraAt(year)] ?? 1 },
   );
   const linear = linearScale(min, max);
 

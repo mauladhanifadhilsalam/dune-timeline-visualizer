@@ -3,7 +3,7 @@ import { AIR_GLSL, SUN_DIR, air, breathe, setAir, turnSun } from './air';
 import { ECO_COMMON, MAX_PADS, OFF, PLAIN_RISE, RIVER_PLAIN, RIVER_POINTS, eco, polylineDistance, type Band, type RiverCourse } from './ecology';
 import { createForest, type ForestSite } from './forest';
 import { fbm, rng } from './noise';
-import { GoldenPath, PATH_HALF_X, pathZ } from './path';
+import { GoldenPath, PATH_HALF_X, landX, pathZ } from './path';
 import { SKIES, type SkyPalette } from './skies';
 
 export { SUN_DIR };
@@ -19,14 +19,15 @@ const smoothstep = (a: number, b: number, x: number) => {
  * Transverse dunes: a gentle windward rise and a steeper slip face, domain-warped so crests wander,
  * riding on a larger erg undulation. A valley is carved under the path so it never clips.
  */
-export function duneHeight(x: number, z: number): number {
+export function duneHeight(worldX: number, z: number): number {
+  const x = landX(worldX);
   const warp = fbm(x * 0.0021, z * 0.0021, 3) * 5.5;
   const c = (x * 0.55 + z * 0.84) * 0.0145 + warp;
   const p = c - Math.floor(c);
   const crest = p < 0.7 ? smoothstep(0, 0.7, p) : 1 - smoothstep(0.7, 1, p);
   const erg = fbm(x * 0.0011 + 17.3, z * 0.0011 - 4.1, 4);
   let h = Math.pow(crest, 1.35) * (5 + 15 * erg) + erg * 22 - 9;
-  const d = Math.abs(z - pathZ(x));
+  const d = Math.abs(z - pathZ(worldX));
   const valley = smoothstep(14, 120, d);
   h = h * (0.22 + 0.78 * valley) - (1 - valley) * 3;
   return h;

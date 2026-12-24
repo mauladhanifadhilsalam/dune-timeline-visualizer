@@ -8,19 +8,19 @@ const v = (x: number, z: number) => new THREE.Vector2(x, z);
 
 /** The reign as placement lays it out: his court by the path, the Sareer behind it, the river to the right. */
 const river = {
-  points: [v(1299, -582), v(1330, -462), v(1357, -342), v(1369, -261), v(1343, -188), v(1271, -148), v(1194, -120), v(1155, -107)],
+  points: [v(1482, -582), v(1513, -462), v(1540, -342), v(1552, -261), v(1526, -188), v(1454, -148), v(1377, -120), v(1338, -107)],
   halfWidth: 21,
   bank: 34,
   level: -0.7,
 };
-const road: [THREE.Vector2, THREE.Vector2] = [v(1125, -371), v(1255, 18)];
-const court = { x: 1064, z: 73, r: 48 };
-const sareer = { x: 865, z: -320, r: 210 };
-const view: Sightline = { from: v(1383, pathZ(1383)), to: v(1230, -130), near: 16, far: 46 };
+const road: [THREE.Vector2, THREE.Vector2] = [v(1309, -371), v(1437, 18)];
+const court = { x: 1246, z: 74, r: 48 };
+const sareer = { x: 1094, z: -255, r: 210 };
+const view: Sightline = { from: v(1566, pathZ(1566)), to: v(1413, -130), near: 16, far: 46 };
 const site: ForestSite = {
   ground: () => 0,
   levelled: () => -2,
-  reign: [1089, 1403],
+  reign: [1272, 1586],
   river,
   road,
   sareer,
@@ -46,7 +46,7 @@ describe("Leto II's forest", () => {
     }
     // Of the far country, cut into squares, some is wooded and some is not.
     const squares = new Map<string, number>();
-    const [x0, x1, z0, z1] = [1000, 1500, -900, -500];
+    const [x0, x1, z0, z1] = [1200, 1700, -900, -500];
     for (const p of trees) {
       if (p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1) continue;
       const key = `${Math.floor(p.x / 50)} ${Math.floor(p.z / 50)}`;
@@ -81,7 +81,7 @@ describe("Leto II's forest", () => {
 
   it('stands thick behind his court and over the river', () => {
     expect(trees.filter((p) => off(p, court) < 170).length).toBeGreaterThan(25);
-    const over = trees.filter((p) => p.x > 1180 && p.x < 1340 && p.z < -190 && p.z > -500);
+    const over = trees.filter((p) => p.x > 1363 && p.x < 1523 && p.z < -190 && p.z > -500);
     expect(over.length).toBeGreaterThan(80);
   });
 

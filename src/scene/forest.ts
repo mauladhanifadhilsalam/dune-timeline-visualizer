@@ -3,7 +3,7 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
 import { AIR_GLSL, breathe } from './air';
 import { ECO_COMMON, MAX_PADS, eco, polylineDistance, type RiverCourse } from './ecology';
 import { fbm, rng, valueNoise } from './noise';
-import { PATH_HALF_X, pathZ } from './path';
+import { PATH_HALF_X, landX, pathZ } from './path';
 
 /**
  * Leto II's green Arrakis: woods with clearings in them, a forest along the far bank of the Idaho
@@ -117,7 +117,7 @@ export function plan(site: ForestSite): Plant[] {
     if (d < 40 && d > -150) return 0;
     const w = dry(x, z);
     if (w < 6) return 0;
-    const stand = fbm(x * 0.0085 + 3.1, z * 0.0085 - 7.7, 3);
+    const stand = fbm(landX(x) * 0.0085 + 3.1, z * 0.0085 - 7.7, 3);
     let c = ss(stand, 0.43, 0.53);
     if (d < 0) return c * 0.45;
     const far = site.river !== null && acrossWater(x, z, site.river.points);
@@ -144,7 +144,7 @@ export function plan(site: ForestSite): Plant[] {
         const w = dry(px, pz);
         // At the edge of a wood the trees are younger, and there is scrub under them.
         const edge = 1 - ss(c, 0.25, 0.9);
-        const kin = fbm(px * 0.006 + 51, pz * 0.006 - 23, 2) + (rand() - 0.5) * 0.3;
+        const kin = fbm(landX(px) * 0.006 + 51, pz * 0.006 - 23, 2) + (rand() - 0.5) * 0.3;
         let kind: Species = kin < 0.47 ? 'pine' : kin < 0.6 ? 'broad' : 'slender';
         if (w < 40 && rand() < 0.5) kind = rand() < 0.45 ? 'palm' : 'slender';
         const tier = deep > 430 ? 2 : deep < 0 || deep > 125 ? 1 : 0;
@@ -162,7 +162,7 @@ export function plan(site: ForestSite): Plant[] {
       const px = x + (rand() - 0.5) * 22;
       const pz = pathZ(px) - d + (rand() - 0.5) * 22;
       if (d < 46 && d > -150) continue;
-      if (rand() < ss(fbm(px * 0.0085, pz * 0.0085, 3), 0.4, 0.55)) put(rand() < 0.6 ? 'pine' : 'broad', px, pz, 0.75 + rand() * 0.55, d > 0 && d < 200 ? 1 : 2);
+      if (rand() < ss(fbm(landX(px) * 0.0085, pz * 0.0085, 3), 0.4, 0.55)) put(rand() < 0.6 ? 'pine' : 'broad', px, pz, 0.75 + rand() * 0.55, d > 0 && d < 200 ? 1 : 2);
     }
   }
 
@@ -175,7 +175,7 @@ export function plan(site: ForestSite): Plant[] {
       const roll = rand();
       const w = dry(px, pz);
       if (w < 2 || taken(px, pz, 1) || Math.abs(pz - pathZ(px)) < 3) continue;
-      const drift = fbm(px * 0.021 + 9, pz * 0.021 + 4, 3);
+      const drift = fbm(landX(px) * 0.021 + 9, pz * 0.021 + 4, 3);
       const watched = inSightline(px, pz, site.sightlines);
       if (d > 22 && !watched && roll < 0.2 * ss(drift, 0.5, 0.64)) put('scrub', px, pz, 0.5 + rand() * 0.55, d < 90 ? 0 : 1, 0.1);
       else if (d > 60 && !watched && w > 8 && w < 46 && roll > 0.972) put('palm', px, pz, 0.75 + rand() * 0.4, 0, 0.12);
@@ -190,7 +190,7 @@ export function plan(site: ForestSite): Plant[] {
       const pz = pathZ(px) - d + (rand() - 0.5) * 8;
       const w = dry(px, pz);
       if (w < 6 || w > 120 || !site.river || !acrossWater(px, pz, site.river.points) || taken(px, pz, 3)) continue;
-      if (rand() < 0.34 * ss(fbm(px * 0.021 + 9, pz * 0.021 + 4, 3), 0.42, 0.58)) put('scrub', px, pz, 0.6 + rand() * 0.6, 1, 0.1);
+      if (rand() < 0.34 * ss(fbm(landX(px) * 0.021 + 9, pz * 0.021 + 4, 3), 0.42, 0.58)) put('scrub', px, pz, 0.6 + rand() * 0.6, 1, 0.1);
     }
   }
 
@@ -206,7 +206,7 @@ export function plan(site: ForestSite): Plant[] {
           const off = side * (site.river.halfWidth + 1 + rand() * 9);
           const x = a.x + ((b.x - a.x) * s) / len + nx * off;
           const z = a.y + ((b.y - a.y) * s) / len + nz * off;
-          if (fbm(x * 0.03, z * 0.03, 2) < 0.47 || road(x, z) < 15 || polylineDistance(x, z, pts) < site.river.halfWidth) continue;
+          if (fbm(landX(x) * 0.03, z * 0.03, 2) < 0.47 || road(x, z) < 15 || polylineDistance(x, z, pts) < site.river.halfWidth) continue;
           put('reed', x, z, 0.7 + rand() * 0.6, 0, 0.08);
         }
       }
