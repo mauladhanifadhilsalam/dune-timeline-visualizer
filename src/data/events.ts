@@ -675,7 +675,7 @@ export const EVENTS: TimelineEvent[] = [
     category: 'conflict',
     importance: 1,
     summary:
-      "House Corrino, through Wensicia and her son Farad'n, sends trained tigers to kill the twins. Leto II lets the empire believe he is dead and flees into the deep desert.",
+      "Wensicia of House Corrino sends trained tigers to kill the twins, to clear the way to the throne for her son Farad'n. Leto II lets the empire believe he is dead and flees into the deep desert.",
     people: ['Leto II', 'Ghanima', 'Wensicia', "Farad'n"],
   },
   {
