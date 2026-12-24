@@ -965,7 +965,8 @@ export const SET_PIECES: SetPiece[] = [
     eras: ['atreides-empire'],
     moment: 0,
     hold: 'until the hall is on its knees',
-    along: 16,
+    // Left of the names of the eras to come, which hang over the bend of the path ahead.
+    along: -6,
     lateral: 112,
     raise: COURT_RAISE,
     footprint: [
