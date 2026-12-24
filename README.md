@@ -103,9 +103,22 @@ npm run e2e       # browser tests against the build (see Tests below)
     cradle, as Paul had foreseen, and then over a second, which he had not. At the next event he is on a ledge
     outside with Hayt, whose knife goes up, stops, and falls out of his hand as Duncan Idaho comes back to him
   - blind Paul walking alone into the desert, his footprints filling in behind him
+  - the regent's gate: petitioners in a line that folds back on itself before the priests' tables at the Keep, one
+    in three of them let in, and Alia over their heads on a balcony with Duncan Idaho beside her
   - the Preacher, blind Paul come back, preaching from the steps of Alia's temple to a throng in the plaza,
     in silhouette against its lit door
-  - Leto II in the sandtrout skin, running across the sand faster than any animal, throwing up a long plume
+  - Alia alone at night in a room cut open: the voices of those before her gather and are driven off, her shadow on
+    the wall swells into another's, and the old Baron Harkonnen comes out of it and lifts his arm, and hers goes up
+  - the Laza tigers: two of them come for Leto and Ghanima at the rocks outside Sietch Tabr, one low across the sand
+    and one along the ledge above. The twins back into a cleft with their knives, and afterwards Leto goes off alone
+  - Leto II and the sandtrout: they come to him over the wet sand and up him, each lying down against the next, until
+    only his face is bare; and then he runs, faster than any animal, throwing up a long plume
+  - the Preacher's death on the same steps: a priest comes up out of the crowd with a knife, and the crowd breaks and
+    runs, all but Leto and Ghanima, while Alia looks on from a window
+  - Alia's end: her room at the top of the temple, the Baron's shadow on the wall, and the moment when she is her own
+    again and goes to the window. The curtain blows across it, and then it is empty. She is not seen to fall
+  - Leto II enthroned as a child, in the hall where his father held court: Ghanima beside him, Farad'n writing it down,
+    the hall kneeling, and the light from the doors lying along the floor to the throne, a golden path
   - Leto II enthroned, at the event of his long peace: the body of a worm in the making on the Royal Cart, with
     the human face and hands that are all that is left of him, his Fish Speakers drawn up on either side and
     petitioners at his feet
@@ -301,7 +314,8 @@ src/
                  Arrakeen, harvester, sandworm, crysknife, wreckage, storm, Shield Wall and the
                  Battle of Arrakeen (collapse, worm charge), thumper, the walk, the Idaho River,
                  fleets (launching and landing), sietch, processions, the Preacher, the no-ship,
-                 Leto II, Paul's court, Alia's temple, the conspiracy, the room in Sietch Tabr, ships by house, rock outcrops, particles,
+                 Leto II, Paul's court, Alia's temple, the conspiracy, the room in Sietch Tabr, ships by
+                 house, rock outcrops, particles, the seven scenes of Children of Dune besides the Preacher,
                  the nine scenes of the last two novels; the kit they are built from
                  (`kit.ts`) and what they are made of (`surface.ts`)
   ui/            panel, scrubber, search, about/index dialogs
@@ -344,7 +358,8 @@ and the scene runs on a fake clock, one fixed step per frame, so every run sees 
   and the Battle of Arrakeen waits for the camera to come back from it
 - `stories`: the stone burner waits for the camera, bursts and brings its house down, without the flash for
   whoever asks for less motion; the Guild's gift, the birth of the twins and Hayt's awakening each wait for the
-  camera and then play out; the Keep changes hands; and of the raiders' carriers at Sietch Tabr one is brought
+  camera and then play out; so do the tigers, the sandtrout, the Preacher's death, Alia's window and Leto's
+  accession; the Keep changes hands; and of the raiders' carriers at Sietch Tabr one is brought
   down and one gets away; the river fails after Leto II and the people leave; and in the last novels the ground
   changes with the world, the sand comes on into the orchards and the no-ship goes from sight in the air
 - `tour`: the guided tour stays at the landings until they have played out, and says so; `→` moves it on

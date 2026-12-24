@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { step, useSceneClock, type GoldenPathWindow } from './harness';
+import { step, stepUntil, useSceneClock, type GoldenPathWindow } from './harness';
 
 test.use({ viewport: { width: 960, height: 600 } });
 
@@ -58,7 +58,7 @@ test('the Battle of Arrakeen waits for the camera before the atomics go off', as
   await step(page, 0.3);
   expect((await battle(page)).started).toBe(true);
   // The charge set to go off a few seconds after the camera comes to rest.
-  await expect.poll(async () => (await step(page, 1), (await battle(page)).blasted), { timeout: 60_000 }).toBe(true);
+  await stepUntil(page, async () => (await battle(page)).blasted);
   // A guided tour stays long enough for the worms to reach the camp.
   const hold = await page.evaluate(() => (window as unknown as GoldenPathWindow).__goldenPath.props.tourHold('battle-of-arrakeen'));
   expect(hold?.seconds).toBeGreaterThan(20);

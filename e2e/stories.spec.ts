@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { draw, step, useSceneClock, watchErrors, type GoldenPathWindow } from './harness';
+import { draw, step, stepUntil, useSceneClock, watchErrors, type GoldenPathWindow } from './harness';
 
 test.use({ viewport: { width: 800, height: 520 } });
 
@@ -80,8 +80,7 @@ test('the end of Paul’s reign is played out in front of the viewer, scene by s
       };
     });
   const go = (id: string) => page.evaluate((id) => (location.hash = id), id);
-  const until = (what: (s: Awaited<ReturnType<typeof read>>) => boolean) =>
-    expect.poll(async () => (await step(page, 0.5), what(await read())), { timeout: 120_000 }).toBe(true);
+  const until = (what: (s: Awaited<ReturnType<typeof read>>) => boolean) => stepUntil(page, async () => what(await read()));
 
   // The ghola stays behind the tank until the camera is there, and then walks up the hall.
   await go('court-of-muaddib');
@@ -107,6 +106,70 @@ test('the end of Paul’s reign is played out in front of the viewer, scene by s
   // It draws: the Guild's tank is a shader of its own.
   await go('court-of-muaddib');
   await step(page, 3);
+  await draw(page, true);
+  await step(page, 0.2);
+  expect(errors.filter((e) => /shader|program|pageerror|TypeError/i.test(e))).toEqual([]);
+});
+
+test('Children of Dune is played out event by event, each waiting for the camera', async ({ page }) => {
+  const errors = watchErrors(page);
+  await useSceneClock(page);
+  await page.goto('./?e2e#preacher-arrives');
+  await draw(page, false);
+  await step(page, 3);
+  type Seen = { group: { position: { x: number; y: number }; rotation: { x: number }; visible: boolean } };
+  const read = () =>
+    page.evaluate(() => {
+      const { world, props } = (window as unknown as GoldenPathWindow).__goldenPath;
+      const of = <T>(name: string) => props[name] as T & { group: { visible: boolean }; turn: { t: number } };
+      const beasts = of<{ tigers: { body: { rotation: { x: number } } }[] }>('tigers');
+      const skin = of<{ hide: Seen; boy: Seen }>('skin');
+      const martyr = of<{ preacher: Seen }>('martyr');
+      const aerie = of<{ alia: Seen; shadow: { mesh: { visible: boolean } } }>('aerie');
+      const accession = of<{ path: { visible: boolean; scale: { x: number } } }>('accession');
+      return {
+        flying: world.isFlying(),
+        down: beasts.tigers.filter((t) => t.body.rotation.x > 1.3).length,
+        covered: skin.hide.group.visible,
+        ran: skin.boy.group.position.x,
+        fallen: martyr.preacher.group.rotation.x < -1.4,
+        atWindow: aerie.alia.group.visible,
+        shadow: aerie.shadow.mesh.visible,
+        light: accession.path.visible ? accession.path.scale.x : 0,
+        shown: Object.entries({ beasts, skin, martyr, aerie, accession }).filter(([, s]) => s.group.visible).map(([k]) => k),
+      };
+    });
+  const go = (id: string) => page.evaluate((id) => (location.hash = id), id);
+  const until = (what: (s: Awaited<ReturnType<typeof read>>) => boolean) => stepUntil(page, async () => what(await read()));
+
+  // Neither tiger has come for them while the camera is on its way.
+  await go('laza-tigers');
+  await until((s) => !s.flying);
+  expect(await read()).toMatchObject({ down: 0, shown: ['beasts'] });
+  await until((s) => s.down === 2);
+
+  await go('sandtrout-skin');
+  await until((s) => !s.flying);
+  expect((await read()).covered).toBe(false);
+  await until((s) => s.covered && s.ran > 40);
+
+  await go('preacher-killed');
+  await until((s) => !s.flying);
+  expect(await read()).toMatchObject({ fallen: false, shown: ['martyr'] });
+  await until((s) => s.fallen);
+
+  // She has gone from the window, and nobody saw her go; and then the shadow has nobody to belong to.
+  await go('alia-dies');
+  await until((s) => !s.flying);
+  expect(await read()).toMatchObject({ atWindow: true, shadow: true });
+  await until((s) => !s.atWindow);
+  await until((s) => !s.shadow);
+
+  await go('leto-ascends');
+  await until((s) => !s.flying);
+  expect(await read()).toMatchObject({ light: 0, shown: ['accession'] });
+  await until((s) => s.light > 65);
+
   await draw(page, true);
   await step(page, 0.2);
   expect(errors.filter((e) => /shader|program|pageerror|TypeError/i.test(e))).toEqual([]);
@@ -148,9 +211,9 @@ test('one of the raiders’ carriers is brought down at Sietch Tabr, and one get
   expect(landed).toHaveLength(2);
   const crashed = () => page.evaluate(() => ((window as unknown as GoldenPathWindow).__goldenPath.props.raid as { crashed: boolean }).crashed);
   // The first is up and down again while the second still waits for its men.
-  await expect.poll(async () => (await step(page, 0.5), await crashed()), { timeout: 120_000 }).toBe(true);
+  await stepUntil(page, crashed);
   expect((await heights())[1]).toBeCloseTo(landed[1], 3);
-  await expect.poll(async () => (await step(page, 0.5), (await heights())[1] - landed[1]), { timeout: 120_000 }).toBeGreaterThan(30);
+  await stepUntil(page, async () => (await heights())[1] - landed[1] > 30);
   expect(await crashed()).toBe(true);
 });
 
@@ -182,10 +245,10 @@ test('after Leto II the river fails, and then the people leave, one ship of them
   await page.evaluate(() => (location.hash = 'scattering'));
   await step(page, 5);
   expect(await shown()).toMatchObject({ river: false, famine: false, leaving: true });
-  await expect.poll(async () => (await step(page, 0.5), (await shown()).noShip), { timeout: 120_000 }).toBe(false);
+  await stepUntil(page, async () => !(await shown()).noShip);
   // It went while it was in the air. The next time it is seen, it is back on the ground.
   expect((await shown()).height).toBeGreaterThan(10);
-  await expect.poll(async () => (await step(page, 0.5), (await shown()).noShip), { timeout: 120_000 }).toBe(true);
+  await stepUntil(page, async () => (await shown()).noShip);
   await draw(page, true);
   await step(page, 0.2);
   expect(errors.filter((e) => /shader|program|pageerror|TypeError/i.test(e))).toEqual([]);

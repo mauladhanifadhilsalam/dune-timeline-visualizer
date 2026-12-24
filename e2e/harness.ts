@@ -16,6 +16,18 @@ export async function step(page: Page, seconds: number): Promise<void> {
 }
 
 /**
+ * Run the scene forward until something is so, looking every half second of it, and fail if it
+ * takes longer than any scene does. (`expect.poll` would wait as long again between looks.)
+ */
+export async function stepUntil(page: Page, ready: () => Promise<boolean>, most = 90): Promise<void> {
+  for (let t = 0; t < most; t += 0.5) {
+    await step(page, 0.5);
+    if (await ready()) return;
+  }
+  throw new Error(`it had not come about after ${most} seconds of the scene: ${ready}`);
+}
+
+/**
  * Stops the drawing, or starts it again: the scene runs on just the same. Software rendering takes
  * most of a second a frame, so a test that only waits for something to happen need not pay for it.
  */

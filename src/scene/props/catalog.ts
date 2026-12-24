@@ -200,7 +200,7 @@ export const SET_PIECES: SetPiece[] = [
     eras: ['god-emperor'],
     // Deep behind the path, leaving the ground in front to the river: a walled desert with a
     // tower in it reads from far off.
-    lateral: 480,
+    lateral: 560,
     // The walled Sareer plus a margin for the wall towers.
     footprint: [{ x: 0, z: 0, r: 200 }],
     pad: { tint: '#b98a5a', amount: 0.15 },
