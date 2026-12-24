@@ -17,7 +17,7 @@ describe('skies', () => {
     }
   });
 
-  it('follow the books: dust at dusk, Leto II’s green haze, the wan famine, burning Rakis, cold Chapterhouse', () => {
+  it('follow the books: dust at dusk, Leto II’s green haze, the wan famine, Gammu, burning Rakis, cold Chapterhouse, and beyond', () => {
     const expected: Record<string, SkyName> = {
       'butlerian-jihad': 'dusk',
       'battle-of-arrakeen': 'dusk',
@@ -28,10 +28,12 @@ describe('skies', () => {
       'famine-times': 'wan',
       scattering: 'dusk',
       sheeana: 'dusk',
-      'teg-awakens': 'dusk',
+      'heretics-ghola': 'gammu',
+      'teg-awakens': 'gammu',
       'rakis-destroyed': 'burning',
       'chapterhouse-desert': 'cold',
       'no-ship-escape': 'cold',
+      'daniel-and-marty': 'beyond',
     };
     for (const reckoning of ['battle', 'almanak'] as const) {
       const res = resolve(input, reckoning);

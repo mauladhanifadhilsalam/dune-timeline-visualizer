@@ -24,7 +24,7 @@ npm run e2e       # browser tests against the build (see Tests below)
   it and goes straight there. While touring, a ring round the Tour button fills as each stop's time runs out,
   and where a scene holds the tour (a landing, the battle) a line says what it is waiting for. A stop lasts
   as long as its card takes to read (about four words a second after a first look, between 6.5 and 22
-  seconds), or as long as its scene takes to play out if that is longer: some thirteen minutes for the whole
+  seconds), or as long as its scene takes to play out if that is longer: some fifteen minutes for the whole
   tour. `→` moves on to the next stop sooner. Choosing an event yourself (a light, the card's Earlier and
   Later, search, `←`) ends the tour, and after its last stop it says that it has ended.
 - **The path.** One glowing curve over a desert at dusk, with nine eras marked by gates. Each light is a
@@ -63,7 +63,8 @@ npm run e2e       # browser tests against the build (see Tests below)
   - a Harkonnen spice harvester and its carryall, on a spice field, in the eighty years of their fief
 
   Scenes that play from the viewer's arrival (both landings, the rescue, the shield, the crossing, the raid,
-  the battle, Paul's court, the stone burner, the birth of his children, Hayt's awakening) start once the camera
+  the battle, Paul's court, the stone burner, the birth of his children, Hayt's awakening, and all but one of
+  those from *Heretics* on) start once the camera
   has come to rest, and the guided tour stays until each has played out, counted in the scene's own time so a
   slow device still sees it through.
   - a Coriolis storm on the horizon when Paul wakes in the stilltent, an ornithopter flying into it
@@ -122,9 +123,28 @@ npm run e2e       # browser tests against the build (see Tests below)
   - the Scattering: ships coming down on a field in what is sand again, people going aboard, and ships lifting
     off, with more of them climbing all along the horizon. One of those on the ground is a no-ship, which goes
     from sight as it climbs
-  - on Rakis in *Heretics*, pilgrims walking to Keen under a Priesthood ornithopter, and then Keen in ruins and
-    burning as the Honored Matres destroy the planet, their attack ships passing over; on Chapterhouse, the
-    no-ship on its landing field
+  - on Rakis in *Heretics*, a girl alone on the sand before what is left of her village: the worm that took it
+    rears over her, she dances, it lies down with its mouth at her feet, and the priests who came to watch bow to
+    her. Pilgrims are walking to Keen behind them
+  - the Keep on Gammu: a white-walled court with grass in it at the foot of a black Harkonnen block, and in the
+    court the old Bashar Miles Teg teaching a boy to fence who is Duncan Idaho, with Sisters watching from the
+    walls
+  - the Honored Matres: a ship like a blade, down among the blocks of a city on Gammu, and a wedge of women in red
+    walking out of it. The crowd goes down on its knees as they pass; the one man who does not is struck dead
+  - the T-probe: a room with one wall off, the old man under the machine and five people round him, and then a smear
+    of light going from one to the next of them, until he is the only one standing
+  - Rakis burning: Keen in ruins, the Honored Matres' ships passing over, fire coming down out of the sky and the
+    sand crazed and glowing where it struck, and the last worm coming in across it with Odrade and Sheeana on its
+    back, up the ramp of a no-ship, which shuts its door, lifts and is not there
+  - Chapterhouse: orchards below the Bene Gesserit's house, and a desert let into them. The sand comes on while
+    you watch, the trees in its way turn and go bare, and young worms are at play in it
+  - Junction: the Honored Matres in red on one side and the Bene Gesserit in black on the other. Logno goes for
+    Murbella and is dead before the blow lands, the Honored Matres kneel, and the two orders walk in among each
+    other until there is one of them
+  - the escape: refugees, a sledge of sand with a small worm in it, and Duncan Idaho and Sheeana last, all going
+    aboard the no-ship on its field; and Murbella running, too late, as it goes from sight
+  - the last pages: an old man and an old woman in a flower garden, a net like an aurora in the sky over them, and
+    a point of light that goes up to it, and through
 
   The other half of the map, on the camera's side of the path, has its own life, out beyond where the camera
   rides: smugglers working a spice field (under the Harkonnens and in *Dune*), Sietch Tabr in its rock with a
@@ -149,10 +169,15 @@ npm run e2e       # browser tests against the build (see Tests below)
   for the Atreides, slab-sided for the Harkonnens, ribbed and gilded for the Emperor, whatever would fly for the
   Scattering, narrow blades for the Honored Matres. None is copied from a film or a game.
 
+  The last two novels get the same treatment. That Rakis burns, that a worm is saved and Logno killed is
+  Herbert's; the red suits and dark blue capes are from a line readers quote from *Heretics*; the rooms, the
+  buildings, the crowds and how each scene is staged are ours.
+
   Each one only appears in the eras the books put it in. It rises from the sand as you arrive and sinks as you
   leave, so a snaking path never shows one era's props on another's horizon. Scenes (the storm, the thumper,
-  the breach, the landings, the dinner, Paul's court, his walk, the Preacher, the famine) are tighter still: they only show
-  near their own event, which lets the crowded stretches of *Dune* and *Dune Messiah* fit them all. The ground changes with the story:
+  the breach, the landings, the dinner, Paul's court, his walk, the Preacher, the famine, everything from *Heretics* on) are tighter
+  still: they only show near their own event, which lets the crowded stretches of *Dune* and *Dune Messiah* fit
+  them all, and keeps one world of the last novels out of sight of the next. The ground changes with the story:
   - it greens under Leto II, starting at the far end of *Children of Dune*. Seen from inside his reign the
     green runs to the horizon every way, and the Sareer is the last of the sand: woods of pine, broad trees and
     tall slender ones with clearings between, a forest along the river's far bank and round the Sareer, and open
@@ -161,15 +186,20 @@ npm run e2e       # browser tests against the build (see Tests below)
     down, until sand has drifted over all but the dead wood at the Scattering (`droughtAt` in
     `src/scene/ecology.ts`). The books say that the desert came back and not how fast, so the pace is ours
   - it has no worms during his reign, when he is the last of them
-  - it is scorched glass after the Honored Matres burn Rakis
+  - it is scorched glass after the Honored Matres burn Rakis, still molten in some of its cracks
+  - it is not Arrakis's ground at all wherever the last two novels leave Arrakis (`src/scene/worlds.ts`): rough
+    grass on Gammu; Chapterhouse, greener at its first event than at its last; and the lawn round the garden.
+    There is no spice in the air of any of them
 
   So does the light, always the same low dusk sun but tinted by what hangs in the air, and turning over a
   couple of seconds as you walk into a new stretch (`src/scene/skies.ts`):
   - dust-orange over Arrakis, violet overhead
   - a damp green haze over Leto II's Arrakis, under a softer, yellower sun
   - a bleached yellow pall over the Famine Times, and dusk again as the ships leave
+  - a dull grey-green over Gammu
   - smoke-red, the ground lit by fire, as Rakis burns
   - colder and paler on Chapterhouse, the Bene Gesserit's own world
+  - rose and violet over the garden, which is nowhere in particular
 
   The path winds through more than a hundred degrees, so the sun keeps its place beside the view rather than in
   the world: low, on the left, just behind your shoulder at every event. What faces you is lit and rounded
@@ -264,13 +294,14 @@ src/
   timeline/      reckoning resolution, story/true time scales, placement morphing, formatting
   scene/         Three.js: desert (terrain shader, spice motes), Leto II's forest (what grows where,
                  and the trees), the ecology and the air they share, sky and moons, the path,
-                 markers and labels, camera, frame-rate watch
+                 the ground of the other worlds, markers and labels, camera, frame-rate watch
   scene/map/     the map of Arrakis: relief (heights from the book's features) and the model
   scene/props/   set pieces: catalog (what stands where and when), placement solver, heighliner,
                  Arrakeen, harvester, sandworm, crysknife, wreckage, storm, Shield Wall and the
                  Battle of Arrakeen (collapse, worm charge), thumper, the walk, the Idaho River,
                  fleets (launching and landing), sietch, processions, the Preacher, the no-ship,
-                 Leto II, Paul's court, Alia's temple, the conspiracy, the room in Sietch Tabr, ships by house, rock outcrops, particles; the kit they are built from
+                 Leto II, Paul's court, Alia's temple, the conspiracy, the room in Sietch Tabr, ships by house, rock outcrops, particles,
+                 the nine scenes of the last two novels; the kit they are built from
                  (`kit.ts`) and what they are made of (`surface.ts`)
   ui/            panel, scrubber, search, about/index dialogs
 ```
@@ -311,7 +342,8 @@ and the scene runs on a fake clock, one fixed step per frame, so every run sees 
 - `stories`: the stone burner waits for the camera, bursts and brings its house down, without the flash for
   whoever asks for less motion; the Guild's gift, the birth of the twins and Hayt's awakening each wait for the
   camera and then play out; the Keep changes hands; and of the raiders' carriers at Sietch Tabr one is brought
-  down and one gets away
+  down and one gets away; the river fails after Leto II and the people leave; and in the last novels the ground
+  changes with the world, the sand comes on into the orchards and the no-ship goes from sight in the air
 - `tour`: the guided tour stays at the landings until they have played out, and says so; `→` moves it on
   and choosing an event yourself ends it; it says when it has run out of stops
 - `camera`: a jump across the eras lifts off the thread and holds its heading, stepping on in mid-ride

@@ -6,6 +6,7 @@ import { FAMINE_SITE } from './famine';
 import { RIVER_FOOTPRINT } from './river';
 import { RAID_FOOTPRINT, RAID_PAD } from './raid';
 import { SIETCH_MOUTH } from './sietch';
+import { PROBE_RAISE } from './probe';
 import type { WormOptions } from './sandworm';
 import { QUARTER_PAD } from './veterans';
 
@@ -57,7 +58,15 @@ export type PieceKind =
   | 'throne-hall'
   | 'temple-rite'
   | 'birth-chamber'
-  | 'hayt-wakes';
+  | 'hayt-wakes'
+  | 'sheeana-dances'
+  | 'gammu-keep'
+  | 'matres-landing'
+  | 't-probe'
+  | 'last-worm'
+  | 'new-desert'
+  | 'one-order'
+  | 'last-garden';
 
 export interface SetPiece {
   kind: PieceKind;
@@ -390,14 +399,140 @@ export const SET_PIECES: SetPiece[] = [
     label: { title: 'Coriolis storm', height: 90 },
     note: 'A Coriolis storm, one of the great sandstorms of Arrakis. Escaping the Harkonnens, Paul flies their ornithopter into one to shake off pursuit.',
   },
+
+  // The last two novels: a scene for each of their events, near it. First, so they have the best ground.
   {
-    kind: 'worm',
+    kind: 'sheeana-dances',
+    event: 'sheeana',
+    eras: ['return'],
+    moment: 0,
+    hold: 'until the worm has lain down before her',
+    along: 0,
+    lateral: 86,
+    footprint: [
+      { x: -34, z: 8, r: 24 },
+      { x: 36, z: 12, r: 20 },
+      { x: 10, z: -38, r: 26 },
+    ],
+    pad: { tint: '#b9733d', amount: 0.12 },
+    padRadius: 96,
+    note: "Sheeana before a worm of Rakis, beside what it has left of her village: she dances, its head goes where she goes, and it lies down in front of her. The priests of the Divided God, who will take her for holy, see it from beside their ornithopter.",
+  },
+  {
+    kind: 'gammu-keep',
+    event: 'heretics-ghola',
+    eras: ['return'],
+    moment: 0,
+    along: 32,
+    lateral: 84,
+    footprint: [
+      { x: -14, z: 0, r: 20 },
+      { x: 14, z: 0, r: 20 },
+      { x: 6, z: -52, r: 34 },
+    ],
+    pad: { tint: '#5a6b3c', amount: 0 },
+    padRadius: 104,
+    label: { title: 'The Keep on Gammu', sub: "once the Harkonnens' Giedi Prime", height: 48 },
+    note: "The Bene Gesserit Keep on Gammu, once Giedi Prime: in a lawn shut in by white walls the twelfth Duncan Idaho ghola, a boy, is trained by the old Bashar Miles Teg, under the eyes of two Reverend Mothers on the parapet.",
+  },
+  {
+    kind: 'matres-landing',
+    event: 'honored-matres',
+    eras: ['return'],
+    moment: 0,
+    hold: 'until they have gone by',
+    along: 0,
+    lateral: 88,
+    footprint: [
+      { x: -34, z: 14, r: 28 },
+      { x: 34, z: -20, r: 30 },
+    ],
+    pad: { tint: '#4c4b46', amount: 0.85 },
+    padRadius: 104,
+    note: "The Honored Matres, back from the Scattering, come down on Gammu: a wedge of women in red under dark blue capes walks out of a ship like a blade, and the crowd bows as they pass. One man does not.",
+  },
+  {
+    kind: 't-probe',
+    event: 'teg-awakens',
+    eras: ['return'],
+    moment: 0,
+    hold: 'until Teg has walked out',
+    along: 0,
+    lateral: 92,
+    raise: PROBE_RAISE,
+    footprint: [
+      { x: -14, z: 0, r: 20 },
+      { x: 14, z: 0, r: 20 },
+    ],
+    pad: { tint: '#4c4b46', amount: 0.5 },
+    padRadius: 60,
+    note: "Miles Teg under the T-probe on Gammu: the pain wakes something in him, and he moves faster than the eye can follow. The room all but stops; he goes round it as a streak, from one of his captors to the next; and when time goes on they fall.",
+  },
+  {
+    kind: 'last-worm',
+    event: 'rakis-destroyed',
+    eras: ['return'],
+    moment: 0,
+    hold: 'until the last worm is away',
+    along: -10,
+    lateral: 112,
+    footprint: [
+      { x: 0, z: 0, r: 44 },
+      { x: -48, z: 30, r: 24 },
+    ],
+    note: "The last worm of Arrakis: as the Honored Matres burn the planet, Odrade and Sheeana bring the worm they are riding into the hold of a no-ship, which lifts and goes from sight as fire falls on the ground where it stood.",
+  },
+  {
+    kind: 'new-desert',
     event: 'chapterhouse-desert',
     eras: ['return'],
-    lateral: 60,
-    footprint: [{ x: 0, z: 0, r: 48 }],
-    worm: { scale: 0.32, loopAlong: 45, loopAcross: 28, speed: 9, phase: 0 },
-    note: "The first young worms of Chapterhouse's new desert.",
+    moment: 0,
+    hold: 'until the sand has the orchard',
+    along: 8,
+    lateral: 100,
+    footprint: [
+      { x: -38, z: 0, r: 34 },
+      { x: 34, z: 0, r: 40 },
+      { x: -10, z: -118, r: 60 },
+    ],
+    pad: { tint: '#5a6b3c', amount: 0 },
+    padRadius: 170,
+    label: { title: 'Central', sub: "the Bene Gesserit's own house", height: 44 },
+    note: "Chapterhouse turned to desert: the Bene Gesserit let the sand in over the orchards of their own world so as to have worms, and spice. The trees die as it reaches them, young worms swim where the grass was, and Odrade and Sheeana, who ordered it, watch.",
+  },
+  {
+    kind: 'one-order',
+    event: 'murbella-unites',
+    eras: ['return'],
+    moment: 0,
+    hold: 'until the two orders are one',
+    along: -27,
+    lateral: 98,
+    footprint: [
+      { x: -24, z: 4, r: 26 },
+      { x: 24, z: 4, r: 26 },
+      { x: 0, z: -56, r: 34 },
+    ],
+    pad: { tint: '#6d6a60', amount: 0.7 },
+    padRadius: 128,
+    label: { title: 'Junction', sub: 'held by the Honored Matres', height: 42 },
+    note: "At Junction, Logno, who has made herself Great Honored Matre, attacks Murbella and is dead before the blow lands. The Honored Matres kneel to whoever is faster, and the red and the black walk in among each other until they are one order.",
+  },
+  {
+    kind: 'last-garden',
+    event: 'daniel-and-marty',
+    eras: ['return'],
+    moment: 0,
+    hold: 'until the ship is through the net',
+    along: 0,
+    lateral: 78,
+    footprint: [
+      { x: -16, z: 4, r: 34 },
+      { x: -46, z: -30, r: 18 },
+    ],
+    pad: { tint: '#5a6b3c', amount: 0 },
+    padRadius: 120,
+    note: "The last pages of Chapterhouse: Dune: an old man and an old woman at work in a flower garden, and over them the net of light that Duncan Idaho saw about his ship. A point of light goes through it and is gone; they look at the place, and at one another.",
   },
 
   // Life on the other half of the map, and in the empty ground of the late eras. Placed last, so
@@ -406,9 +541,9 @@ export const SET_PIECES: SetPiece[] = [
     kind: 'rakis-burning',
     event: 'rakis-destroyed',
     eras: ['return'],
-    moment: 1,
-    // Behind Chapterhouse's young worms: its smoke reads from far off.
-    lateral: 280,
+    // Its own event only: before it the story is on Gammu, and after it on Chapterhouse.
+    moment: 0,
+    lateral: 290,
     footprint: [{ x: 0, z: 0, r: 120 }],
     pad: { tint: '#1d1512', amount: 0.9 },
     padRadius: 140,
@@ -438,9 +573,10 @@ export const SET_PIECES: SetPiece[] = [
   {
     kind: 'worm',
     event: 'sheeana',
-    // None in Leto II's reign: he is the last worm. They return on Rakis.
+    // None in Leto II's reign: he is the last worm. They return on Rakis, and are only there.
     eras: ['scattering', 'return'],
-    lateral: 110,
+    moment: 0,
+    lateral: 300,
     footprint: [{ x: 0, z: 0, r: 118 }],
     worm: { scale: 0.9, loopAlong: 110, loopAcross: 60, speed: 20, phase: 200 },
     note: "The worms of Rakis, each carrying a pearl of Leto II's awareness, which Sheeana can walk among.",
@@ -516,6 +652,7 @@ export const SET_PIECES: SetPiece[] = [
     kind: 'pilgrims',
     event: 'sheeana',
     eras: ['return'],
+    moment: 0,
     side: 'near',
     lateral: 280,
     footprint: [-120, 0, 120].map((x) => ({ x, z: 0, r: 70 })),
@@ -525,16 +662,18 @@ export const SET_PIECES: SetPiece[] = [
     kind: 'no-ship',
     event: 'no-ship-escape',
     eras: ['return'],
-    along: 80,
-    lateral: 230,
+    moment: 0,
+    hold: 'until the no-ship has gone from sight',
+    along: 20,
+    lateral: 150,
     footprint: [
-      { x: -50, z: 0, r: 60 },
-      { x: 50, z: 0, r: 60 },
+      { x: -44, z: -16, r: 50 },
+      { x: 52, z: -36, r: 50 },
     ],
-    pad: { tint: '#6d6258', amount: 0.5 },
-    padRadius: 110,
-    label: { title: 'The no-ship', sub: 'invisible to prescience, not to eyes', height: 62 },
-    note: "The no-ship on Chapterhouse's landing field, where Duncan Idaho and Sheeana are kept, and in which they escape at the end of Chapterhouse: Dune.",
+    pad: { tint: '#6d6a60', amount: 0.75 },
+    padRadius: 132,
+    label: { title: 'The no-ship', sub: "Duncan Idaho's prison, and his way out", height: 66 },
+    note: "The end of Chapterhouse: Dune: the no-ship on the Bene Gesserit's landing field, long Duncan Idaho's prison, takes aboard him, Sheeana, the ghola of Miles Teg, the Tleilaxu Master Scytale, a band of refugees and some of the young worms; lifts; and is gone from sight, with Murbella running for it too late.",
   },
   {
     kind: 'atreides-landing',

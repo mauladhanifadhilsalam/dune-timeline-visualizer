@@ -457,6 +457,25 @@ function bones(kind: Species, tier: Plant['tier'], form: number): THREE.BufferGe
   return mergeGeometries(out);
 }
 
+/**
+ * One of the forest's trees for a scene to plant itself, painted (`color`), in two parts so that it can
+ * lose the one and keep the other: its leaves, and its trunk with the limbs that show without them.
+ */
+export function sceneTree(kind: 'pine' | 'broad' | 'slender', form: number, tier: Plant['tier'] = 1): { leaves: THREE.BufferGeometry; wood: THREE.BufferGeometry } {
+  const tree = model(kind, tier, form);
+  const { index, leaves } = sortLeaves(tree);
+  const part = (g: THREE.BufferGeometry, from: number, to: number) => {
+    const out = g.clone();
+    out.setIndex(index.slice(from, to));
+    const bare = out.toNonIndexed();
+    bare.deleteAttribute('leaf');
+    return bare;
+  };
+  const limbs = bones(kind, tier, form).toNonIndexed();
+  limbs.deleteAttribute('leaf');
+  return { leaves: part(tree, 0, leaves), wood: mergeGeometries([part(tree, leaves, index.length), limbs]) };
+}
+
 /** One of the forest's trees long dead: its trunk and what limbs it kept, for a scene to stand up or lay down. */
 export function deadTree(kind: 'pine' | 'broad', form: number): THREE.BufferGeometry {
   const tree = model(kind, 0, form);

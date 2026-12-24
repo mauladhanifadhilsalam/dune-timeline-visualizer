@@ -19,13 +19,21 @@ import { IdahoRiver } from './river';
 import { CoriolisStorm } from './storm';
 import { Thumper } from './thumper';
 import { DesertWalk } from './walk';
-import { NoShip } from './noship';
 import { Pilgrims } from './pilgrims';
 import { buildOutcrops, type Outcrop, type OutcropKind } from './rocks';
 import { Preacher } from './preacher';
 import { RAID_SEEN, SietchRaid } from './raid';
 import { ArrakeenFalls } from './fall';
 import { RakisBurning } from './rakis';
+import { SHEEANA_SEEN, SheeanaAndWorm } from './sheeana';
+import { GammuKeep, MATRES_SEEN, MatresLand } from './gammu';
+import { TEG_SEEN, TegAwakens } from './probe';
+import { LAST_WORM_SEEN, LastWorm } from './lastworm';
+import { CHAPTERHOUSE_SEEN, NewDesert, SAND } from './chapterhouse';
+import { ORDERS_SEEN, OneOrder } from './orders';
+import { ESCAPE_SEEN, NoShipEscape } from './escape';
+import { GARDEN_SEEN, LastGarden } from './garden';
+import { Grounds } from '../worlds';
 import { SandtroutRun } from './runner';
 import { WeddingProcession } from './wedding';
 import { HarvesterRescue, RESCUE_SEEN } from './rescue';
@@ -42,7 +50,7 @@ import { GodEmperor } from './godemperor';
 import { Heighliner } from './heighliner';
 import { Particles } from './particles';
 import { buildCrysknife, buildWreckage } from './relics';
-import { SET_PIECES, type Circle, type SetPiece } from './catalog';
+import { SET_PIECES, type Circle, type PieceKind, type SetPiece } from './catalog';
 import { EventView } from './view';
 import { STONE_BURNER_SEEN, VeteransQuarter } from './veterans';
 import { Sandworm } from './sandworm';
@@ -170,7 +178,6 @@ export class WorldProps {
   private readonly smugglers = new Harvester({ carryall: false, paint: '#7b5434' });
   private readonly sietch = new Sietch();
   private readonly pilgrims = new Pilgrims();
-  private readonly noShip = new NoShip();
   private readonly famine = new FamineTimes((x, z) => this.river.groundAt(x, z));
   private readonly scattering = new Exodus();
   /** Three frigates onto Arrakeen's field, which is about 58 across, flags round its rim. */
@@ -221,6 +228,17 @@ export class WorldProps {
   });
   private readonly godEmperor = new GodEmperor();
   private readonly rakis = new RakisBurning();
+  private readonly sheeana = new SheeanaAndWorm();
+  private readonly gammu = new GammuKeep();
+  private readonly matres = new MatresLand();
+  private readonly teg = new TegAwakens();
+  private readonly lastWorm = new LastWorm();
+  private readonly newDesert = new NewDesert();
+  private readonly orders = new OneOrder();
+  private readonly escape = new NoShipEscape();
+  private readonly garden = new LastGarden();
+  /** What is underfoot where the last novels leave Arrakis. */
+  private readonly grounds = new Grounds();
   /** Where on the path the river's bridge is cut: halfway from the event before Leto's death. */
   private riverBreakT = Infinity;
   /** Pieces whose parts sit inside a wrapper: their own groups never go invisible. */
@@ -352,7 +370,8 @@ export class WorldProps {
           piece.fit = (c, q) => this.pilgrims.fit(c, q);
           break;
         case 'no-ship':
-          piece.object = this.noShip.group;
+          piece.object = this.escape.group;
+          piece.holdFor = ESCAPE_SEEN;
           break;
         case 'famine-times':
           piece.object = this.famine.group;
@@ -443,6 +462,37 @@ export class WorldProps {
           break;
         case 'rakis-burning':
           piece.object = this.rakis.group;
+          break;
+        case 'sheeana-dances':
+          piece.object = this.sheeana.group;
+          piece.holdFor = SHEEANA_SEEN;
+          break;
+        case 'gammu-keep':
+          piece.object = this.gammu.group;
+          break;
+        case 'matres-landing':
+          piece.object = this.matres.group;
+          piece.holdFor = MATRES_SEEN;
+          break;
+        case 't-probe':
+          piece.object = this.teg.group;
+          piece.holdFor = TEG_SEEN;
+          break;
+        case 'last-worm':
+          piece.object = this.lastWorm.group;
+          piece.holdFor = LAST_WORM_SEEN;
+          break;
+        case 'new-desert':
+          piece.object = this.newDesert.group;
+          piece.holdFor = CHAPTERHOUSE_SEEN;
+          break;
+        case 'one-order':
+          piece.object = this.orders.group;
+          piece.holdFor = ORDERS_SEEN;
+          break;
+        case 'last-garden':
+          piece.object = this.garden.group;
+          piece.holdFor = GARDEN_SEEN;
           break;
       }
       if (spec.label && labeler) {
@@ -810,6 +860,10 @@ export class WorldProps {
     });
   }
 
+  private pieceOf(kind: PieceKind): Piece | null {
+    return this.pieces.find((p) => p.kind === kind) ?? null;
+  }
+
   /** Whether the camera has come to rest on this piece's own event. */
   private arrivedAt(piece: Piece | null, focusT: number, settled: boolean): boolean {
     const own = piece?.own;
@@ -820,6 +874,7 @@ export class WorldProps {
     this.placement = p;
     this.res = res;
     this.moments(p);
+    this.grounds.layout(p, res);
     // Spots are solved once, on the story-scale layout the app starts with. Story-scale positions
     // of every anchor here are the same under both reckonings, and on true scale the pieces are
     // sunk out of sight, so there is nothing to re-solve and nothing hops around mid-morph.
@@ -919,11 +974,18 @@ export class WorldProps {
     this.desert.setPads(foremostPads(pads));
     const cp = this.citadelPiece;
     const ck = cp?.base ? this.amount(cp) : 0;
-    this.desert.setDesertPatch(
-      cp?.base && ck > 0.001
-        ? { x: cp.base.center.x, z: cp.base.center.z, radius: (SareerCitadel.RADIUS + 10) * ck, amount: ck }
-        : null,
-    );
+    // The other patch of sand in a green country is the one the Bene Gesserit let into their orchards.
+    const dp = this.pieceOf('new-desert');
+    const dk = dp?.base ? this.amount(dp) : 0;
+    if (dp?.base && dk > 0.001) {
+      const at = new THREE.Vector3(SAND.x, 0, SAND.z).applyQuaternion(dp.base.quat).add(dp.base.center);
+      this.desert.setDesertPatch({ x: at.x, z: at.z, radius: this.newDesert.reach * dk, amount: 1 });
+    } else
+      this.desert.setDesertPatch(
+        cp?.base && ck > 0.001
+          ? { x: cp.base.center.x, z: cp.base.center.z, radius: (SareerCitadel.RADIUS + 10) * ck, amount: ck }
+          : null,
+      );
     // The river's channel is cut only while it is in view: Rakis, later, is desert again.
     const rk = this.riverPiece ? this.amount(this.riverPiece) : 0;
     this.desert.setRiver(this.river.course && rk > 0.001 ? { ...this.river.course, amount: rk } : null);
@@ -1043,7 +1105,6 @@ export class WorldProps {
     if (this.wrapped.get(this.smugglers.group)?.visible) this.smugglers.update(time + 40, dt, this.dust, this.spice);
     this.sietch.update(time);
     this.pilgrims.update(time);
-    this.noShip.update(time);
     this.famine.update(time, dt, this.smoke, this.spice);
     this.scattering.update(time, dt, this.dust, this.exhaust);
     this.arrival.update(time, dt, this.dust, this.exhaust, this.arrivedAt(this.arrivalPiece, focusT, settled));
@@ -1069,6 +1130,16 @@ export class WorldProps {
     this.wedding.update(time);
     this.godEmperor.update(time);
     this.rakis.update(time, dt, this.smoke, this.spice, this.exhaust);
+    const come = (kind: PieceKind) => this.arrivedAt(this.pieceOf(kind), focusT, settled);
+    this.sheeana.update(time, dt, this.dust, come('sheeana-dances'));
+    this.gammu.update(time);
+    this.matres.update(time, dt, this.dust, come('matres-landing'));
+    this.teg.update(dt, come('t-probe'));
+    this.lastWorm.update(time, dt, this.dust, this.smoke, this.spice, this.exhaust, come('last-worm'));
+    this.newDesert.update(time, dt, this.dust, come('new-desert'));
+    this.orders.update(time, dt, come('one-order'));
+    this.escape.update(time, dt, this.dust, this.exhaust, come('no-ship'));
+    this.garden.update(time, dt, come('last-garden'));
     this.river.setBroken(focusT >= this.riverBreakT);
     for (const piece of this.pieces) piece.creature?.update(dt, duneHeight, this.dust);
 
@@ -1092,12 +1163,15 @@ export class WorldProps {
     const drought = this.drought(focusT);
     this.desert.setEcologyVisibility(this.greenVisibility(focusT), scorchVis, this.greenReach(focusT), drought);
     this.river.setDrought(drought);
+    const ground = this.grounds.at(focusT);
+    this.desert.setElsewhere(ground.green * this.presence, ground.dry);
 
-    // Spice in the air follows the era the camera is looking at.
+    // Spice in the air follows the era the camera is looking at; and there is none but on Arrakis.
     if (era !== null) {
       let level = SPICE_BY_ERA[era] ?? 0.2;
       const scorched = this.placement?.events.get('rakis-destroyed')?.t;
       if (scorched !== undefined && era === 'return' && focusT > scorched) level = 0.25;
+      if (ground.green > 0) level = 0;
       this.desert.setSpice(level * (0.35 + 0.65 * this.presence));
     }
   }

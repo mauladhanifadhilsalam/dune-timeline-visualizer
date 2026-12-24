@@ -922,7 +922,7 @@ export const EVENTS: TimelineEvent[] = [
     category: 'conflict',
     importance: 3,
     summary:
-      'The Honored Matres incinerate the surface of the old desert world. Mother Superior Taraza and Miles Teg die, and every sandworm dies but one: the worm carrying Odrade and Sheeana out, with a pearl of Leto inside it.',
+      'The Honored Matres incinerate the surface of the old desert world. Mother Superior Taraza and Miles Teg die, and so does every sandworm but one: Odrade and Sheeana ride it out, and a no-ship carries it off with them, a pearl of Leto still inside it.',
     people: ['Taraza', 'Miles Teg', 'Sheeana', 'Darwi Odrade'],
   },
   {
@@ -953,7 +953,7 @@ export const EVENTS: TimelineEvent[] = [
     category: 'orders',
     importance: 3,
     summary:
-      'Mother Superior Odrade is killed in the melee with the Great Honored Matre. Murbella, a captured Honored Matre made Reverend Mother, takes command of both orders. The Sisterhood survives by swallowing its enemy.',
+      'The Bene Gesserit attack Junction, where the Honored Matres rule, and Mother Superior Odrade dies there. Murbella, a captured Honored Matre made Reverend Mother, kills the new Great Honored Matre, Logno, and takes command of both orders. The Sisterhood survives by swallowing its enemy.',
     people: ['Murbella', 'Darwi Odrade'],
   },
   {

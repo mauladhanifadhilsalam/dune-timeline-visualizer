@@ -132,7 +132,12 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
       vGreen = uGreenVis * greenBand(aPathT) * (1.0 - smoothstep(1000.0, 2200.0, aPathDist));
       vGreen *= (1.0 - desertMask(position.xz)) * (1.0 - rm * 0.85);
       vWilt = wilting(aPathT);
-      vScorch = uScorchVis * ecoBand(uScorch, aPathT) * (1.0 - smoothstep(180.0, 480.0, aPathDist));
+      // On another world it is all that world's.
+      if (uElse.x > 0.002) {
+        vGreen = max(vGreen, uElse.x * (1.0 - smoothstep(1800.0, 3400.0, aPathDist)) * (1.0 - desertMask(position.xz)) * (1.0 - vPadA));
+        vWilt = uElse.y;
+      }
+      vScorch = uScorchVis * ecoBand(uScorch, aPathT) * (1.0 - smoothstep(180.0, 480.0, aPathDist)) * (1.0 - uElse.x);
       vXZ = position.xz;
       // What varies over tens of metres is worked out here, not at every pixel: drifts of paler
       // sand, the patches ripples lie in, and gusts crossing the ground.
@@ -156,6 +161,7 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
       varying vec3 vBroad;
       ${AIR_GLSL}
       uniform float uDrought;
+      uniform vec2 uElse;
       uniform sampler2D uWoods;
       uniform vec4 uWoodsAt;
       uniform vec4 uRoad;
@@ -206,6 +212,8 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
       // The finer the pattern, the sooner it is lost with distance; most of the ground skips it.
       float ripple = pix < 0.7 ? ripples(vXZ, pix) : 0.0;
       float drift = vBroad.x;
+      // The sand of any other world is paler than that of Arrakis, which is iron red.
+      if (uElse.x > 0.002) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.55, 1.18, 0.8) * dot(diffuseColor.rgb, vec3(0.5, 0.45, 0.25)), 0.85 * uElse.x);
       float grit = pix < 0.45 ? air_n2(vXZ * 3.1) * (1.0 - smoothstep(0.1, 0.45, pix)) : 0.0;
       // They come and go over the ground in patches.
       float patchy = vBroad.y;
@@ -302,10 +310,16 @@ function terrainShader(shader: THREE.WebGLProgramParametersWithUniforms): void {
     .replace(
       '#include <emissivemap_fragment>',
       /* glsl */ `#include <emissivemap_fragment>
-      // Sparse embers still glowing in the fused sand.
+      // The fused sand has crazed as it cools, and here and there it is still molten in the cracks.
       if (vScorch > 0.002) {
-        float ember = 0.5 + 0.5 * sin(vXZ.x * 0.13) * sin(vXZ.y * 0.11 + sin(vXZ.x * 0.05) * 3.0);
-        totalEmissiveRadiance += vec3(1.0, 0.3, 0.06) * vScorch * pow(ember, 14.0) * 0.9;
+        float hot = smoothstep(0.5, 0.82, air_n2(vXZ * 0.031 + 3.0)) * (0.75 + 0.25 * sin(uAirTime * 0.9 + vXZ.x * 0.07));
+        if (hot > 0.01) {
+          vec2 warp = vec2(air_n2(vXZ * 0.21), air_n2(vXZ * 0.21 + 40.0));
+          vec2 craze = cracks(vXZ * 0.34 + warp * 1.5, pix * 0.34);
+          // Hottest in some of the cracks and dead in others, not one even mesh.
+          float live = smoothstep(0.35, 0.8, air_n2(vXZ * 0.12 + 17.0));
+          totalEmissiveRadiance += vec3(1.0, 0.27, 0.05) * vScorch * hot * (craze.x * 0.75 * live + 0.05 * hot);
+        }
       }`,
     )
     .replace(
@@ -637,6 +651,8 @@ export interface Desert {
    * own stretch, and how far it has dried out (0..1), given where the camera is in time.
    */
   setEcologyVisibility: (green: number, scorch: number, reach: [number, number], drought: number) => void;
+  /** The ground of another world than Arrakis: how green it is and how far dried out (0..1 each); 0, 0 on Arrakis. */
+  setElsewhere: (green: number, dry: number) => void;
   /** Turn the sun, over a couple of seconds, to stand beside a view looking along `heading`. */
   turnLight: (heading: number, dt: number) => void;
   /** Whether the sun casts shadows. */
@@ -727,6 +743,7 @@ export function createDesert(path: GoldenPath): Desert {
   let greenTarget = 0;
   let scorchTarget = 0;
   let droughtTarget = 0;
+  const elseTarget = new THREE.Vector2();
   const reachTarget = new THREE.Vector2();
   let wind = true;
   let windTime = 0;
@@ -765,6 +782,12 @@ export function createDesert(path: GoldenPath): Desert {
       eco.uScorchVis.value += (scorchTarget - eco.uScorchVis.value) * Math.min(dt * 1.2, 1);
       eco.uDrought.value += (droughtTarget - eco.uDrought.value) * Math.min(dt * 1.2, 1);
       eco.uGreenReach.value.lerp(reachTarget, Math.min(dt * 1.2, 1));
+      // From one world to another in the time one ride takes. Coming down on one, it is as dry as it is from the first.
+      const other = eco.uElse.value;
+      if (other.x < 0.02) other.y = elseTarget.y;
+      else if (elseTarget.x > 0) other.y += (elseTarget.y - other.y) * Math.min(dt * 1.6, 1);
+      other.x += (elseTarget.x - other.x) * Math.min(dt * 2.6, 1);
+      if (elseTarget.x === 0 && other.x < 0.004) other.x = 0;
       eco.uSway.value = windTime;
       forest.show();
     },
@@ -824,6 +847,9 @@ export function createDesert(path: GoldenPath): Desert {
       scorchTarget = scorch;
       reachTarget.set(...reach);
       droughtTarget = drought;
+    },
+    setElsewhere(green, dry) {
+      elseTarget.set(green, dry);
     },
     plantForest(site) {
       const { river } = site;

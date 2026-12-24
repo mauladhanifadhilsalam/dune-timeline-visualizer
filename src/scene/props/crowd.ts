@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { SKIN, figureGeometry } from './figure';
+import { dressed, type Look } from './person';
 import { Reach } from './reach';
+import { surface } from './surface';
 
 /** A knife or a sword: a tapered blade along +Y from the hand, one long. */
 const BLADE = new THREE.ConeGeometry(0.1, 1, 4, 1).scale(1, 1, 0.35).translate(0, 0.5, 0);
@@ -9,6 +11,8 @@ const HAND = new THREE.Vector3(-0.2, 0.5, 0.1);
 
 export interface CrowdOptions {
   cloak: THREE.ColorRepresentation;
+  /** All dressed as this one person is, rather than robed and hooded in `cloak`. */
+  look?: Look;
   /** Each in one of these instead, taken in turn. */
   cloaks?: readonly THREE.ColorRepresentation[];
   skin?: THREE.ColorRepresentation;
@@ -31,13 +35,13 @@ export class Crowd {
 
   constructor(
     readonly count: number,
-    { cloak, cloaks, skin = SKIN, blade }: CrowdOptions,
+    { cloak, cloaks, skin = SKIN, blade, look }: CrowdOptions,
   ) {
     const geo = figureGeometry();
-    this.cloth = new THREE.MeshStandardMaterial({ color: cloaks ? '#ffffff' : cloak, roughness: 0.95 });
+    this.cloth = look ? surface({ vertexColors: true, roughness: 0.85 }) : new THREE.MeshStandardMaterial({ color: cloaks ? '#ffffff' : cloak, roughness: 0.95 });
     const face = new THREE.MeshStandardMaterial({ color: skin, roughness: 0.8 });
-    this.parts = [new THREE.InstancedMesh(geo.robe, this.cloth, count), new THREE.InstancedMesh(geo.head, face, count), new THREE.InstancedMesh(geo.hood, this.cloth, count)];
-    if (cloaks) {
+    this.parts = look ? [new THREE.InstancedMesh(dressed(look), this.cloth, count)] : [new THREE.InstancedMesh(geo.robe, this.cloth, count), new THREE.InstancedMesh(geo.head, face, count), new THREE.InstancedMesh(geo.hood, this.cloth, count)];
+    if (cloaks && !look) {
       const c = new THREE.Color();
       for (let i = 0; i < count; i++) for (const cloth of [this.parts[0], this.parts[2]]) cloth.setColorAt(i, c.set(cloaks[i % cloaks.length]));
     }

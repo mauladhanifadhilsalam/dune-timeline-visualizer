@@ -21,7 +21,7 @@ export interface SkyPalette {
   fillIntensity: number;
 }
 
-export type SkyName = 'dusk' | 'green' | 'wan' | 'burning' | 'cold';
+export type SkyName = 'dusk' | 'green' | 'wan' | 'gammu' | 'burning' | 'cold' | 'beyond';
 
 const palette = (p: {
   zenith: string;
@@ -92,6 +92,20 @@ export const SKIES: Record<SkyName, SkyPalette> = {
     fill: ['#a39c96', 1.0],
   }),
   /**
+   * Gammu, which was the Harkonnens' Giedi Prime: a world of trees again after them, but the air never
+   * quite came clean. A low grey-green overcast, with the light coming in under it.
+   */
+  gammu: palette({
+    zenith: '#080b0e',
+    mid: '#262f33',
+    horizon: '#6f7568',
+    sunGlow: '#d3a468',
+    fog: '#4b524c',
+    hemi: ['#98a39d', '#343527', 1.15],
+    sun: ['#ffdcae', 3.4],
+    fill: ['#9aa9b8', 1.0],
+  }),
+  /**
    * Rakis burning under the Honored Matres' attack: smoke over the whole sky, the sun a red coal
    * through it, the ground lit from below by fire.
    */
@@ -119,39 +133,63 @@ export const SKIES: Record<SkyName, SkyPalette> = {
     sun: ['#ffe2c4', 3.4],
     fill: ['#9cace0', 1.0],
   }),
+  /**
+   * Wherever the old couple's garden is, on the last page: no place the saga names. A clear, still
+   * evening, going from peach to a deep blue in which what they have hung up there can be seen.
+   */
+  beyond: palette({
+    zenith: '#050816',
+    mid: '#16244a',
+    horizon: '#a2766f',
+    sunGlow: '#e8a56c',
+    fog: '#5c5468',
+    hemi: ['#94a0cc', '#443a30', 1.15],
+    sun: ['#ffd2a0', 3.5],
+    fill: ['#98a6dc', 1.05],
+  }),
 };
 
 /**
  * Where the light changes, in story order: from the start of an era, or from the stretch of path
  * nearer an event than the one before it. Each holds until the next.
  */
-export const SKY_CHANGES: { from: { era: string } | { event: string }; sky: SkyName }[] = [
+export const SKY_CHANGES: { from: From; sky: SkyName }[] = [
   { from: { era: 'before-jihad' }, sky: 'dusk' },
   { from: { era: 'god-emperor' }, sky: 'green' },
   // The Famine Times: the rain stops, and the wind has the soil.
   { from: { era: 'scattering' }, sky: 'wan' },
   // The desert is back.
   { from: { event: 'scattering' }, sky: 'dusk' },
+  // Off Rakis, to Gammu and back.
+  { from: { event: 'heretics-ghola' }, sky: 'gammu' },
   { from: { event: 'rakis-destroyed' }, sky: 'burning' },
   { from: { event: 'chapterhouse-desert' }, sky: 'cold' },
+  { from: { event: 'daniel-and-marty' }, sky: 'beyond' },
 ];
 
-/** The changes placed on the path, as t, in order. */
-export function skyStops(p: Placement, res: Resolved): { t: number; sky: SkyName }[] {
+/** Where a stretch begins. */
+export type From = { era: string } | { event: string };
+
+/** Changes that each hold until the next, placed on the path, as t, in order. */
+export function placed<T extends { from: From }>(changes: readonly T[], p: Placement, res: Resolved): (T & { t: number })[] {
   const ts = [...p.events.values()].map((e) => e.t).sort((a, b) => a - b);
-  const stops = SKY_CHANGES.flatMap(({ from, sky }) => {
+  const stops = changes.flatMap((change) => {
+    const { from } = change;
     if ('era' in from) {
       const i = res.eras.findIndex((e) => e.id === from.era);
-      return i < 0 ? [] : [{ t: i === 0 ? -Infinity : p.eras[i], sky }];
+      return i < 0 ? [] : [{ ...change, t: i === 0 ? -Infinity : p.eras[i] }];
     }
     const t = p.events.get(from.event)?.t;
     if (t === undefined) return [];
-    // Halfway from the event before, as scenes do, so the light has turned by the time it arrives.
+    // Halfway from the event before, as scenes do, so all has turned by the time it arrives.
     const k = ts.indexOf(t);
-    return [{ t: k > 0 ? (ts[k - 1] + t) / 2 : -Infinity, sky }];
+    return [{ ...change, t: k > 0 ? (ts[k - 1] + t) / 2 : -Infinity }];
   });
   return stops.sort((a, b) => a.t - b.t);
 }
+
+/** The changes of light placed on the path, as t, in order. */
+export const skyStops = (p: Placement, res: Resolved): { t: number; sky: SkyName }[] => placed(SKY_CHANGES, p, res);
 
 /** Which light a point on the path is under. */
 export function skyAt(stops: { t: number; sky: SkyName }[], t: number): SkyName {

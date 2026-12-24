@@ -190,3 +190,66 @@ test('after Leto II the river fails, and then the people leave, one ship of them
   await step(page, 0.2);
   expect(errors.filter((e) => /shader|program|pageerror|TypeError/i.test(e))).toEqual([]);
 });
+
+test('the Lost Ones: other worlds underfoot, a desert let in, and a ship that gets away', async ({ page }) => {
+  const errors = watchErrors(page);
+  await useSceneClock(page);
+  await page.goto('./?e2e#heretics-ghola');
+  await draw(page, false);
+  await step(page, 5);
+  const shown = () =>
+    page.evaluate(() => {
+      const { layer, props } = (window as unknown as GoldenPathWindow).__goldenPath;
+      type Scene = { group: { visible: boolean } };
+      type Ship = Scene & { ship: { solid: { visible: boolean }[] }; berth: { position: { y: number } } };
+      const scenes = ['gammu', 'matres', 'teg', 'lastWorm', 'newDesert', 'orders', 'escape', 'garden'];
+      const ship = props.escape as Ship;
+      return {
+        scenes: scenes.filter((s) => (props[s] as Scene).group.visible),
+        green: (props.grounds as { at(t: number): { green: number } }).at(layer.focusT).green,
+        reach: (props.newDesert as { reach: number }).reach,
+        ship: ship.ship.solid[0].visible,
+        height: ship.berth.position.y,
+      };
+    });
+  const go = async (id: string, seconds: number) => {
+    await page.evaluate((id) => (location.hash = id), id);
+    await step(page, seconds);
+    // One frame of it drawn, for the shaders each scene brings with it.
+    await draw(page, true);
+    await step(page, 0.1);
+    await draw(page, false);
+    return shown();
+  };
+  const gammu = await go('heretics-ghola', 0.5);
+  expect(gammu.scenes).toContain('gammu');
+  expect(gammu.green).toBeGreaterThan(0.5);
+  const rakis = await go('rakis-destroyed', 6);
+  expect(rakis.scenes).toContain('lastWorm');
+  expect(rakis.green).toBe(0);
+
+  const orchards = await go('chapterhouse-desert', 4);
+  expect(orchards.scenes).toContain('newDesert');
+  await step(page, 10);
+  expect((await shown()).reach).toBeGreaterThan(orchards.reach + 5);
+
+  const field = await go('no-ship-escape', 6);
+  expect(field).toMatchObject({ ship: true });
+  expect(field.scenes).toContain('escape');
+  // It goes from sight in the air: how high it was when it was last seen.
+  let last = field;
+  for (let i = 0; i < 60 && last.ship; i++) {
+    await step(page, 0.5);
+    const now = await shown();
+    if (!now.ship) break;
+    last = now;
+  }
+  expect((await shown()).ship).toBe(false);
+  expect(last.height).toBeGreaterThan(10);
+
+  // The last page: nothing of the other worlds in sight from it, and nothing of it from them.
+  expect(field.scenes).not.toContain('garden');
+  const garden = await go('daniel-and-marty', 6);
+  expect(garden.scenes).toEqual(['garden']);
+  expect(errors.filter((e) => /shader|program|pageerror|TypeError/i.test(e))).toEqual([]);
+});

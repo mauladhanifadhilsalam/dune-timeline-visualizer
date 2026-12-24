@@ -78,6 +78,8 @@ export const eco = {
   /** The Royal Road where it lies on the ground, end to end, and how much of it is there. */
   uRoad: { value: new THREE.Vector4() },
   uRoadOn: { value: 0 },
+  /** The ground of another world than Arrakis, wherever one looks: how green, and how far dried out (`worlds.ts`). */
+  uElse: { value: new THREE.Vector2() },
   /** The wind's own clock, which stops when the wind does. */
   uSway: { value: 0 },
   uScorchVis: { value: 0 },
@@ -104,6 +106,7 @@ export const ECO_COMMON = /* glsl */ `
   uniform vec4 uRiver;
   uniform vec3 uRiverBounds;
   uniform vec2 uGreenReach;
+  uniform vec2 uElse;
   uniform float uSway;
   float ecoBand(vec4 r, float t) { return smoothstep(r.x, r.y, t) * (1.0 - smoothstep(r.z, r.w, t)); }
   float greenBand(float t) { return ecoBand(uGreen + vec4(-uGreenReach.xx, uGreenReach.yy), t); }
