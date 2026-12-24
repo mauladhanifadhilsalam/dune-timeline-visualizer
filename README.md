@@ -358,7 +358,9 @@ and the scene runs on a fake clock, one fixed step per frame, so every run sees 
 The page exposes its scene to the tests only with `?e2e` in the address. Set `E2E_BASE_URL` to run them
 against a running copy instead of `vite preview`: the Docker image (whose nginx adds the security headers
 `vite preview` does not) or the deployed service. GitHub Actions (`.github/workflows/ci.yml`) runs the type
-check and unit tests on every push, then builds the Docker image and runs the browser tests against it.
+check and unit tests on every push and builds the Docker image, then runs the browser tests against that image in
+four jobs side by side: `scenes`, `tour`, `stories` (with `battle`) and `rest`, which takes every file not named in
+the others. If one grows much longer than the rest, move a file, or give it a job of its own.
 
 ## Deploy to Google Cloud Run
 

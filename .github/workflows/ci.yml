@@ -26,27 +26,69 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       # The image Cloud Run serves, built as Cloud Build builds it (its Dockerfile tests and bundles
-      # again), then served on a port of its choosing, as Cloud Run may.
+      # again). Built once: every browser job below runs against this same one.
       - name: Build the image
         run: docker build -t golden-path .
+      - name: Pack the image for the browser jobs
+        run: docker save golden-path | gzip > golden-path.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image
+          path: golden-path.tar.gz
+          compression-level: 0
+          retention-days: 1
+
+  browser:
+    name: browser (${{ matrix.part }})
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      # One part failing says nothing about the others: let them finish and report.
+      fail-fast: false
+      matrix:
+        # Parts of about even length, by the time their files take. A new test file runs in `rest`
+        # until it is given a part of its own; a file named here must be left out of `rest`, and one
+        # no longer named here must go back in, or it runs nowhere.
+        include:
+          - part: scenes
+            tests: scenes.spec
+          - part: tour
+            tests: tour.spec
+          - part: stories
+            tests: stories.spec battle.spec
+          - part: rest
+            tests: --grep-invert "(scenes|tour|stories|battle)\.spec"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: image
+      # On a port of its choosing, as Cloud Run may.
       - name: Serve the image
         run: |
+          docker load -i golden-path.tar.gz
           docker run -d --name golden-path -e PORT=9090 -p 9090:9090 golden-path
           for i in $(seq 1 30); do curl -sf http://localhost:9090/healthz && exit 0; sleep 1; done
           docker logs golden-path
           exit 1
-      - name: Install Chromium for the browser tests
+      - name: Install Chromium
         run: npx playwright install --with-deps chromium
       # Against the image rather than `vite preview`, so its Content-Security-Policy and headers apply.
       - name: Browser tests against the image
-        run: npm run e2e
+        run: npm run e2e -- ${{ matrix.tests }}
         env:
           E2E_BASE_URL: http://localhost:9090
       - name: Keep the browser test report
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.part }}
           path: |
             playwright-report/
             test-results/
