@@ -2,25 +2,27 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { droughtAt, polylineDistance } from './ecology';
 import { deadTree, plan, type ForestSite, type Plant, type Sightline } from './forest';
-import { pathZ } from './path';
+import { PATH_HALF_X, pathZ } from './path';
 
-const v = (x: number, z: number) => new THREE.Vector2(x, z);
+/** Where a point of the land as it was lies now, past all that has been let in before the reign. */
+const here = (x: number) => x + PATH_HALF_X - 2000;
+const v = (x: number, z: number) => new THREE.Vector2(here(x), z);
 
 /** The reign as placement lays it out: his court by the path, the Sareer behind it, the river to the right. */
 const river = {
-  points: [v(1482, -582), v(1513, -462), v(1540, -342), v(1552, -261), v(1526, -188), v(1454, -148), v(1377, -120), v(1338, -107)],
+  points: [v(1300, -582), v(1331, -462), v(1358, -342), v(1370, -261), v(1344, -188), v(1272, -148), v(1195, -120), v(1156, -107)],
   halfWidth: 21,
   bank: 34,
   level: -0.7,
 };
-const road: [THREE.Vector2, THREE.Vector2] = [v(1309, -371), v(1437, 18)];
-const court = { x: 1246, z: 74, r: 48 };
-const sareer = { x: 1094, z: -255, r: 210 };
-const view: Sightline = { from: v(1566, pathZ(1566)), to: v(1413, -130), near: 16, far: 46 };
+const road: [THREE.Vector2, THREE.Vector2] = [v(1127, -371), v(1255, 18)];
+const court = { x: here(1064), z: 74, r: 48 };
+const sareer = { x: here(912), z: -255, r: 210 };
+const view: Sightline = { from: v(1384, pathZ(here(1384))), to: v(1231, -130), near: 16, far: 46 };
 const site: ForestSite = {
   ground: () => 0,
   levelled: () => -2,
-  reign: [1272, 1586],
+  reign: [here(1090), here(1404)],
   river,
   road,
   sareer,
@@ -46,7 +48,7 @@ describe("Leto II's forest", () => {
     }
     // Of the far country, cut into squares, some is wooded and some is not.
     const squares = new Map<string, number>();
-    const [x0, x1, z0, z1] = [1200, 1700, -900, -500];
+    const [x0, x1, z0, z1] = [here(1018), here(1518), -900, -500];
     for (const p of trees) {
       if (p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1) continue;
       const key = `${Math.floor(p.x / 50)} ${Math.floor(p.z / 50)}`;
@@ -81,7 +83,7 @@ describe("Leto II's forest", () => {
 
   it('stands thick behind his court and over the river', () => {
     expect(trees.filter((p) => off(p, court) < 170).length).toBeGreaterThan(25);
-    const over = trees.filter((p) => p.x > 1363 && p.x < 1523 && p.z < -190 && p.z > -500);
+    const over = trees.filter((p) => p.x > here(1181) && p.x < here(1341) && p.z < -190 && p.z > -500);
     expect(over.length).toBeGreaterThan(80);
   });
 

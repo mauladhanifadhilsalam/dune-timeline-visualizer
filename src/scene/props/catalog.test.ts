@@ -62,14 +62,6 @@ describe('set pieces', () => {
     }
   });
 
-  it('last, when they do, from their own event through a later one of the same era', () => {
-    const ids = EVENTS.map((e) => e.id);
-    for (const p of SET_PIECES.filter((x) => x.through)) {
-      expect(p.moment, p.kind).toBeDefined();
-      expect(ids.indexOf(p.through!), p.kind).toBeGreaterThan(ids.indexOf(p.event));
-    }
-  });
-
   it('linger, when they do, only into the era after their own', () => {
     const at = (id: string) => EVENTS.findIndex((e) => e.id === id);
     const res = resolve({ eras: ERAS, events: EVENTS, novels: NOVELS, lifelines: LIFELINES, contradictions: CONTRADICTIONS }, 'battle');

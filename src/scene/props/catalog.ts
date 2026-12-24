@@ -1,7 +1,7 @@
 import { DARK_RAISE } from './abomination';
 import { GATE_RAISE } from './regency';
 import { CAMP_PAD } from './camp';
-import { CHAMBER_RAISE, LEDGE } from './chamber';
+import { CHAMBER_RAISE } from './chamber';
 import { CROSSING_ROCK } from './crossing';
 import { FAMINE_SITE } from './famine';
 import { COURT_RAISE } from './hall';
@@ -13,6 +13,7 @@ import { PROBE_RAISE } from './probe';
 import type { WormOptions } from './sandworm';
 import { SKIN_PAD } from './runner';
 import { QUARTER_PAD } from './veterans';
+import { WAKING_RAISE } from './waking';
 import { AERIE_RAISE } from './window';
 
 /** A circle of ground a piece occupies, in its local frame (x along the path, -z away from it). */
@@ -94,8 +95,6 @@ export interface SetPiece {
    * own (inside its eras), so the many scenes of a crowded novel need not all fit at once.
    */
   moment?: number;
-  /** A moment that lasts: shown on through every event from its own to this later one. */
-  through?: string;
   /**
    * A landmark that outlasts its eras: it still stands, as time has left it, through this later event.
    * Nothing that shows at that event may need its ground, since placement does not keep it clear.
@@ -821,11 +820,10 @@ export const SET_PIECES: SetPiece[] = [
   {
     kind: 'birth-chamber',
     event: 'twins-born',
-    through: 'hayt-remembers',
     eras: ['atreides-empire'],
     moment: 0,
     hold: 'until both children have been born',
-    // Where the room is over its own event's label, and the ledge over the next one's.
+    // Where the room is over its event's label.
     along: 3,
     lateral: 98,
     raise: CHAMBER_RAISE,
@@ -843,11 +841,18 @@ export const SET_PIECES: SetPiece[] = [
     event: 'hayt-remembers',
     eras: ['atreides-empire'],
     moment: 0,
-    site: { in: 'birth-chamber', x: LEDGE.x, y: CHAMBER_RAISE + LEDGE.y, z: LEDGE.z },
-    raise: CHAMBER_RAISE + LEDGE.y,
     hold: 'until Duncan Idaho has come back to himself',
-    lateral: 0,
-    footprint: [{ x: 0, z: 0, r: 13 }],
+    along: 2,
+    lateral: 78,
+    raise: WAKING_RAISE,
+    footprint: [
+      { x: 0, z: -8, r: 26 },
+      { x: -28, z: -22, r: 24 },
+      { x: 22, z: -20, r: 22 },
+    ],
+    pad: { tint: '#a87a55', amount: 0.3 },
+    padRadius: 56,
+    label: { title: 'Outside Sietch Tabr', height: 46 },
     note: "The ghola Hayt behind Paul with a knife, as the Tleilaxu made him to be, unable to bring it down: the conflict breaks him open, and he is Duncan Idaho again.",
   },
   {

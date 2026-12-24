@@ -38,12 +38,13 @@ import { SKIN_SEEN, SandtroutSkin } from './runner';
 import { ACCESSION_SEEN, Accession } from './accession';
 import { KeepGate } from './regency';
 import { MARTYR_SEEN, PreacherFalls } from './martyr';
+import { HaytWakes, WAKES_SEEN } from './waking';
 import { AliasWindow, WINDOW_SEEN } from './window';
 import { LazaTigers, TIGERS_SEEN } from './tigers';
 import { ABOMINATION_SEEN, Abomination } from './abomination';
 import { WeddingProcession } from './wedding';
 import { HarvesterRescue, RESCUE_SEEN } from './rescue';
-import { BIRTH_SEEN, BirthChamber, HaytWakes, WAKES_SEEN } from './chamber';
+import { BIRTH_SEEN, BirthChamber } from './chamber';
 import { Conspiracy } from './conspiracy';
 import { COURT_SEEN, ThroneHall } from './court';
 import { TempleRite } from './rite';
@@ -824,8 +825,6 @@ export class WorldProps {
       const k = ts.indexOf(t);
       piece.own = around(k, 0);
       if (piece.moment !== undefined) piece.window = around(k, piece.moment);
-      const last = piece.through === undefined ? undefined : p.events.get(piece.through)?.t;
-      if (piece.window && last !== undefined) piece.window[1] = around(ts.indexOf(last), 0)[1];
       const lingers = piece.lingers === undefined ? undefined : p.events.get(piece.lingers)?.t;
       piece.lingersTo = lingers === undefined ? undefined : around(ts.indexOf(lingers), 0)[1];
     }
@@ -1161,8 +1160,7 @@ export class WorldProps {
     this.court.update(time, dt, this.arrivedAt(this.courtPiece, focusT, settled));
     this.rite.update(time);
     // The two scenes at the sietch share the rock: once Paul is out on the ledge he is not in the room.
-    const outside = this.wakesPiece?.own;
-    this.chamber.update(time, dt, this.arrivedAt(this.chamberPiece, focusT, settled), !!outside && focusT > outside[0]);
+    this.chamber.update(time, dt, this.arrivedAt(this.chamberPiece, focusT, settled));
     this.wakes.update(time, dt, this.arrivedAt(this.wakesPiece, focusT, settled));
     this.wedding.update(time);
     this.godEmperor.update(time);

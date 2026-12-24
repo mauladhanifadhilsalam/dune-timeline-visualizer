@@ -1,13 +1,17 @@
 import * as THREE from 'three';
 
 /**
- * Land let in along Children of Dune, whose events stood too close together for a scene each:
- * between these two points of the land as it was, it is drawn out by this much.
+ * Land let in along Dune Messiah and along Children of Dune, whose events stood too close together
+ * for a scene each: between these points of the land as it was, it is drawn out by this much.
+ * Two stretches rather than one, so that each novel keeps the ground its own scenes were set on.
  */
-const LET_IN = { from: 778, to: 1040, by: 365 };
+const LET_IN = [
+  { from: 541, to: 777, by: 274.2 },
+  { from: 778, to: 1040, by: 365 },
+] as const;
 
 /** Half-length of the path along world X. */
-export const PATH_HALF_X = 2000 + LET_IN.by / 2;
+export const PATH_HALF_X = 2000 + LET_IN.reduce((sum, l) => sum + l.by, 0) / 2;
 /** Height the path floats at above the valley floor. */
 export const PATH_Y = 16;
 
@@ -16,16 +20,18 @@ export const PATH_Y = 16;
  * this, so letting land in moves what lies either side of it and changes nothing there.
  */
 export function landX(x: number): number {
-  const { from, to, by } = LET_IN;
-  const at = x + by / 2;
-  // How much of it lies before this point: evenly along it, but for easing in and out at the ends,
-  // so that neither the path nor a dune has a kink there.
-  const k = Math.min(Math.max((at - from) / (to - from + by), 0), 1);
-  const near = Math.min(k, 1 - k);
-  const EASE = 0.2;
-  const past = near < EASE ? near ** 2 / (2 * EASE * (1 - EASE)) : (near - EASE / 2) / (1 - EASE);
-  return at - by * (k < 0.5 ? past : 1 - past);
+  let at = x + PATH_HALF_X - 2000;
+  for (const { from, to, by } of LET_IN) {
+    // How much of it lies before this point: evenly along it, but for easing in and out at the ends,
+    // so that neither the path nor a dune has a kink there.
+    const k = Math.min(Math.max((at - from) / (to - from + by), 0), 1);
+    const near = Math.min(k, 1 - k);
+    const past = near < EASE ? near ** 2 / (2 * EASE * (1 - EASE)) : (near - EASE / 2) / (1 - EASE);
+    at -= by * (k < 0.5 ? past : 1 - past);
+  }
+  return at;
 }
+const EASE = 0.2;
 
 /** Ground-plane centreline of the path. The desert carves a valley along it. */
 export function pathZ(worldX: number): number {

@@ -7,6 +7,7 @@ import type { Particles } from './particles';
 import { KeepGate } from './regency';
 import { SKIN_SEEN, SandtroutSkin } from './runner';
 import { LazaTigers, TIGERS_SEEN } from './tigers';
+import { HaytWakes } from './waking';
 import { AliasWindow, WINDOW_SEEN } from './window';
 
 // The glow round a flame is painted on a canvas, and there is none here; nor for a banner.
@@ -32,6 +33,7 @@ const run = (s: Scene, seconds: number) => {
 /** What a scene keeps to itself. */
 const inside = <T>(s: object) => s as unknown as T;
 
+const wakes = () => play(new HaytWakes(), (s, t, a) => s.update(t, DT, a));
 const gate = () => play(new KeepGate(), (s, t) => s.update(t));
 const dark = () => play(new Abomination(), (s, t, a) => s.update(t, DT, a));
 const tigers = () => play(new LazaTigers(), (s, t, a) => s.update(t, DT, air, a));
@@ -60,9 +62,10 @@ function standing(root: THREE.Object3D): Map<string, THREE.Vector3> {
   return out;
 }
 
-describe('the scenes of Children of Dune', () => {
+describe('the scenes from the end of Dune Messiah through Children of Dune', () => {
   // How far anything in it may go in a tenth of a second: a run, a spring, and Leto in his new skin.
   const cases: [string, number, number, () => Scene][] = [
+    ['the ghola and his knife', 82, 1.4, wakes],
     ["the regent's gate", 60, 1.6, gate],
     ['the Baron in the dark', 80, 2.4, dark],
     ['the tigers', 112, 5, tigers],
@@ -90,7 +93,7 @@ describe('the scenes of Children of Dune', () => {
   }
 
   it('wait for the camera', () => {
-    for (const make of [dark, tigers, skin, martyr, aerie, throne]) {
+    for (const make of [wakes, dark, tigers, skin, martyr, aerie, throne]) {
       const scene = make();
       scene.step(false);
       const clock = inside<{ turn: { t: number } }>(scene).turn;
@@ -98,6 +101,20 @@ describe('the scenes of Children of Dune', () => {
       for (let i = 0; i < 40; i++) scene.step(false);
       expect(JSON.stringify(clock)).toBe(at);
     }
+  });
+
+  it('the ghola drops the knife, takes it up again as Duncan Idaho, and both of them go in', () => {
+    const s = wakes();
+    const at = inside<{ knife: THREE.Object3D; paul: { group: THREE.Group }; hayt: { group: THREE.Group } }>(s);
+    run(s, 9);
+    expect(at.knife.position.y).toBeGreaterThan(6);
+    run(s, 4);
+    expect(at.knife.position.y).toBeLessThan(0.5);
+    run(s, 13);
+    expect(at.knife.position.y).toBeGreaterThan(2);
+    expect(at.hayt.group.visible && at.paul.group.visible).toBe(true);
+    run(s, 8.5);
+    expect(at.hayt.group.visible || at.paul.group.visible).toBe(false);
   });
 
   it('the Baron is in the room with her while the tour still waits', () => {

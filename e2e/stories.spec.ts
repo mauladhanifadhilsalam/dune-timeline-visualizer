@@ -67,16 +67,17 @@ test('the end of Paul’s reign is played out in front of the viewer, scene by s
     page.evaluate(() => {
       const { world, props } = (window as unknown as GoldenPathWindow).__goldenPath;
       const court = props.court as { hayt: At; clock: number };
-      const chamber = props.chamber as { cradle: { r: number }[]; paul: At };
-      const wakes = props.wakes as { hayt: { arm: { rotation: { x: number } } }; clock: number };
+      const chamber = props.chamber as { group: { visible: boolean }; cradle: { r: number }[] };
+      const wakes = props.wakes as { group: { visible: boolean }; hayt: { arm: { rotation: { x: number } } }; turn: { clock: number } };
       return {
         flying: world.isFlying(),
         ghola: court.hayt.group.position.x,
         given: court.clock,
         lights: chamber.cradle.map((c) => c.r > 0.5),
-        inside: chamber.paul.group.visible,
+        inside: chamber.group.visible,
+        outside: wakes.group.visible,
         knife: -wakes.hayt.arm.rotation.x,
-        woken: wakes.clock,
+        woken: wakes.turn.clock,
       };
     });
   const go = (id: string) => page.evaluate((id) => (location.hash = id), id);
@@ -94,13 +95,13 @@ test('the end of Paul’s reign is played out in front of the viewer, scene by s
   await until((s) => s.lights[0]);
   expect((await read()).lights[1]).toBe(false);
   await until((s) => s.lights[1]);
-  expect((await read()).inside).toBe(true);
+  expect(await read()).toMatchObject({ inside: true, outside: false });
   await expect(page.locator('.panel-quote')).toHaveCount(0);
 
-  // Then he is outside, both children are there, and the knife goes up and comes down empty.
+  // Then he is outside, on a rock of its own, and the knife goes up and comes down empty.
   await go('hayt-remembers');
   await until((s) => s.knife > 2);
-  expect(await read()).toMatchObject({ inside: false, lights: [true, true] });
+  expect(await read()).toMatchObject({ inside: false, outside: true });
   await until((s) => s.woken > 11 && s.knife < 0.1);
 
   // It draws: the Guild's tank is a shader of its own.

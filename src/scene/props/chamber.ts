@@ -23,11 +23,11 @@ const CRADLES = [
 /** The lamp over her. */
 const GLOBE = new THREE.Vector3(COUCH.x + 1, FLOOR + 14, COUCH.z + 1.5);
 
-/** A ledge outside, where the rock comes down to the open desert: Hayt's scene stands on it. */
-export const LEDGE = { x: 34, y: 8.6, z: -9 };
+/** A shelf to the right of it, where the rock comes down to the open desert. */
+const LEDGE = { x: 34, y: 8.6, z: -9 };
 const FOOT = -CHAMBER_RAISE - 8;
 
-/** Each scene plays on its own cycle (seconds), from the top each time the camera arrives. */
+/** It plays on a cycle (seconds), from the top each time the camera arrives. */
 const CYCLE = 34;
 const RESET = 29;
 /** Paul comes in to her; her lamp goes down; the first child, whom he had seen; and the second. */
@@ -39,14 +39,6 @@ const SECOND = 14.5;
 /** Seconds from the camera's arrival until it is over: how long a guided tour stays. */
 export const BIRTH_SEEN = SECOND + 3.5;
 
-const WAKE_CYCLE = 32;
-const WAKE_RESET = 27;
-/** The knife goes up; the hand that holds it will not come down; it opens. */
-const RAISED = 5;
-const FALLS = 9.5;
-const TURNS = 11.5;
-export const WAKES_SEEN = TURNS + 4;
-
 const ss = THREE.MathUtils.smoothstep;
 const additive = () => ({ map: haloTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }) as const;
 
@@ -54,8 +46,8 @@ const additive = () => ({ map: haloTexture(), transparent: true, blending: THREE
  * Inside Sietch Tabr, at the end of Dune Messiah: the rock cut open on one lamplit room. Chani lies
  * where she has borne Paul's children, and the lamp over her goes down and does not come up again.
  * He comes in blind. A light rises over one cradle, as he had always seen it would; and then, where
- * he had seen nothing, over a second. Outside to the right the rock comes down to a ledge, which is
- * where the next event happens (`HaytWakes`). Local frame as other pieces; open to +Z.
+ * he had seen nothing, over a second. What comes next happens outside (`HaytWakes`).
+ * Local frame as other pieces; open to +Z.
  */
 export class BirthChamber {
   readonly group = new THREE.Group();
@@ -213,23 +205,19 @@ export class BirthChamber {
     kit.add(new THREE.CylinderGeometry(0.7, 1, 2.6, 12), '#6d7f86', { at: [x + 8.6, FLOOR + 1.3, z + 1.6], smooth: true });
   }
 
-  /**
-   * `arrived`: the camera has settled on the birth. `after`: it has gone on to what follows, when
-   * she is dead, both children are there, and he is out on the ledge.
-   */
-  update(time: number, dt: number, arrived: boolean, after: boolean): void {
+  /** `arrived`: the camera has settled on the birth. */
+  update(time: number, dt: number, arrived: boolean): void {
     if (!this.group.visible) {
       this.playing = false;
       return;
     }
     if (!this.playing) {
       this.clock = 0;
-      this.playing = arrived && !after;
+      this.playing = arrived;
     } else this.clock = (this.clock + dt) % CYCLE;
-    if (after) this.playing = false;
-    const t = after ? RESET : this.clock;
+    const t = this.clock;
     const again = ss(t, RESET, CYCLE - 1);
-    const on = (at: number, long: number) => Math.max(ss(t, at, at + long) * (1 - again), after ? 1 : 0);
+    const on = (at: number, long: number) => ss(t, at, at + long) * (1 - again);
 
     const alive = 1 - on(DIMS, 3.2);
     const steady = 1 + Math.sin(time * 2.1) * 0.03 + Math.sin(time * 5.3) * 0.02;
@@ -244,7 +232,6 @@ export class BirthChamber {
     });
 
     // He walks in as if he could see, and stops by her. At the second light he turns: that one he did not know of.
-    this.paul.group.visible = !after;
     const come = ss(t, COMES, STANDS) * (1 - again);
     const walking = t > COMES && t < STANDS;
     const step = walking ? Math.sin(time * 4.6) : 0;
@@ -253,100 +240,5 @@ export class BirthChamber {
     this.stilgar.stand(3.4, FLOOR, -8.6, -1.25 + Math.sin(time * 0.3) * 0.08, 0.04);
     this.women[0].stand(COUCH.x - 6.6, FLOOR - 1.7, COUCH.z + 5, 0.9 + 0.9 * 1.2, 0.16 + 0.22 * (1 - alive));
     this.women[1].stand(CRADLES[0].x + 2.2, FLOOR, CRADLES[0].z - 3.2, 0.1 + Math.sin(time * 0.4) * 0.2 + 0.5 * turned, 0.16);
-  }
-}
-
-/** The knife: a milk-white tooth of the maker, in the hand. */
-function knife(): THREE.Mesh {
-  const kit = new Kit();
-  kit.add(new THREE.ConeGeometry(0.34, 2.7, 4).scale(1, 1, 0.4).translate(0, 1.5, 0), '#f1ecdc', { shade: [0.9, 1.3] });
-  kit.add(new THREE.CylinderGeometry(0.22, 0.22, 1, 8), '#4a3524', {});
-  return kit.mesh(surface({ vertexColors: true, roughness: 0.35, emissive: '#6a6a60', emissiveIntensity: 0.4 }));
-}
-
-/**
- * On the ledge, straight after: the word has been spoken that was buried in the ghola Hayt, and he
- * has come up behind the Emperor with a knife. It goes up, and there it stays, shaking, while one
- * man fights another inside him; and it is the hand that opens. The grey the Tleilaxu dressed him in
- * goes to Atreides green, the metal goes out of his look, and Paul, who has not moved, turns round
- * to Duncan Idaho. Local frame: the chamber's, about the ledge.
- */
-export class HaytWakes {
-  readonly group = new THREE.Group();
-  private readonly paul: Person;
-  private readonly hayt: Person;
-  private readonly knife = knife();
-  private readonly glint = new THREE.Sprite(new THREE.SpriteMaterial(additive()));
-  private readonly hand = new THREE.Vector3();
-  private clock = 0;
-  private playing = false;
-
-  constructor() {
-    // A glowglobe left hanging at the way out of the rock.
-    const globe = new THREE.Vector3(-12.5, 11, 5.5);
-    const lamps: Lamps = { at: [globe], color: new THREE.Color('#ffb067').multiplyScalar(2.6), reach: 19 };
-    const lamp = new THREE.Sprite(new THREE.SpriteMaterial({ ...additive(), color: new THREE.Color('#ffc98a').multiplyScalar(1.2) }));
-    lamp.position.copy(globe);
-    lamp.scale.setScalar(4);
-    const lit = new THREE.Mesh(new THREE.PlaneGeometry(34, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ ...additive(), color: new THREE.Color('#ff9a4a').multiplyScalar(0.32) }));
-    lit.position.set(-6, 0.25, 1);
-    this.group.add(lamp, lit);
-    this.paul = new Person({ cloak: '#23201c', hair: '#1d1713' }, PEOPLE * 1.1, lamps);
-    this.hayt = new Person({ cloak: '#a9adb0', hair: '#15110f', reaches: true }, PEOPLE * 1.12, lamps);
-    this.group.add(this.paul.group, this.hayt.group, this.knife, this.glint);
-  }
-
-  /** `arrived`: the camera has settled on the event. Until then he is some way off, his hands at his sides. */
-  update(time: number, dt: number, arrived: boolean): void {
-    if (!this.group.visible) {
-      this.playing = false;
-      return;
-    }
-    if (!this.playing) {
-      this.clock = 0;
-      this.playing = arrived;
-    } else this.clock = (this.clock + dt) % WAKE_CYCLE;
-    const t = this.clock;
-    const again = ss(t, WAKE_RESET, WAKE_CYCLE - 1);
-    const on = (a: number, b: number) => ss(t, a, b) * (1 - again);
-
-    const come = on(0.6, 4.6);
-    const walking = t > 0.6 && t < 4.6;
-    const step = walking ? Math.sin(time * 4) : 0;
-    const held = ss(t, RAISED, RAISED + 0.5) * (1 - ss(t, FALLS, FALLS + 0.3));
-    const shake = held * (Math.sin(time * 31) * 0.5 + Math.sin(time * 47) * 0.5);
-    const bowed = on(FALLS + 0.6, FALLS + 2.4) * (1 - ss(t, TURNS + 1.4, TURNS + 3));
-    const x = -8.5 + 9.6 * come;
-    this.hayt.stand(x + shake * 0.05, Math.abs(step) * 0.12 - bowed * 0.9, 0.6, Math.PI / 2 - 0.1, 0.04 + held * 0.1 + bowed * 0.42, step * 0.03 + shake * 0.012);
-    const raise = on(3, RAISED) * (1 - ss(t, FALLS, FALLS + 0.7));
-    this.hayt.arm!.rotation.x = -2.5 * raise + shake * 0.05;
-    // From the ghola's grey to the green of the house he served.
-    const wakes = on(FALLS, FALLS + 4);
-    this.hayt.material.color.setRGB(1 - 0.72 * wakes, 1 - 0.42 * wakes, 1 - 0.62 * wakes);
-
-    this.paul.stand(7.4, 0, -0.6, 1.75 - on(TURNS, TURNS + 2) * 3.35 + Math.sin(time * 0.4) * 0.04, 0.03);
-
-    this.hayt.group.updateMatrix();
-    this.hayt.arm!.updateMatrix();
-    this.hand.set(-0.055, -0.38, 0).applyMatrix4(this.hayt.arm!.matrix).applyMatrix4(this.hayt.group.matrix);
-    const drop = t - FALLS;
-    const gone = drop > 0 && again < 1;
-    if (!gone) {
-      this.knife.position.copy(this.hand);
-      this.knife.rotation.set(0, Math.PI / 2, -(this.hayt.arm!.rotation.x + Math.PI) - 0.5);
-    } else {
-      // It falls, and lies where it fell.
-      const y = 7.6 - 24 * drop * drop;
-      const lies = Math.max(y, 0.25);
-      this.knife.position.set(2.8, lies, 1.4);
-      this.knife.rotation.set(0.2, 0.7, y > 0.25 ? -1 - drop * 7 : -Math.PI / 2);
-    }
-    this.knife.visible = again < 0.5;
-
-    const cold = Math.max(on(1.5, 3.5) * (1 - wakes), 0);
-    this.glint.visible = cold > 0.01;
-    this.glint.position.set(this.hayt.group.position.x + 0.9, 7.15 + this.hayt.group.position.y, 0.9);
-    this.glint.scale.setScalar(0.9 + held * 0.6);
-    this.glint.material.color.setRGB(0.8, 0.95, 1.15).multiplyScalar(cold * (0.7 + held * 0.9));
   }
 }

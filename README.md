@@ -100,8 +100,9 @@ npm run e2e       # browser tests against the build (see Tests below)
     their way about blind, and he walks out through the gate. For whoever has asked their machine for less
     motion, the light comes up slowly and the screen does not flash
   - a room in Sietch Tabr, cut open in the rock: the lamp over Chani goes down, and a light comes up over one
-    cradle, as Paul had foreseen, and then over a second, which he had not. At the next event he is on a ledge
-    outside with Hayt, whose knife goes up, stops, and falls out of his hand as Duncan Idaho comes back to him
+    cradle, as Paul had foreseen, and then over a second, which he had not
+  - a ledge of the rock outside, and Hayt behind Paul on it: his knife goes up, stops, and falls out of his hand
+    as Duncan Idaho comes back to him
   - blind Paul walking alone into the desert, his footprints filling in behind him
   - the regent's gate: petitioners in a line that folds back on itself before the priests' tables at the Keep, one
     in three of them let in, and Alia over their heads on a balcony with Duncan Idaho beside her
@@ -255,9 +256,10 @@ npm run e2e       # browser tests against the build (see Tests below)
 **Story scale / true scale.** A linear time axis spends about 60% of its length on the ten nearly-empty
 millennia of the Corrino Imperium and squeezes the narratives of all six novels into about 0.1%. Story scale
 blends event rank with era so dense periods open up while order is kept and long gaps still look long. The
-crowded eras get more still: each step between events counts three and a half times in *Dune*, which takes
-about a third of the path, and one and a half times in *Messiah*/*Children of Dune* and Leto II's reign,
-where the scenery is thickest. Flip to true scale to see
+crowded stretches get more still: each step between events counts three and a half times in *Dune*, which takes
+about a third of the path, and in *Dune Messiah* and *Children of Dune*, which each set seven scenes or more in
+a single year; and one and a half times in Leto II's reign. For those two novels the path itself is drawn out
+(`LET_IN` in `src/scene/path.ts`), so nothing before or after them gives up any ground. Flip to true scale to see
 how little of Herbert's history his novels actually show.
 
 **Reign from 10193 / 10196.** On the page, Shaddam IV is deposed at the Battle of Arrakeen (10193).
@@ -322,9 +324,8 @@ src/
 ```
 
 To add a set piece, add an entry to `src/scene/props/catalog.ts` with its event, eras and footprint (and
-`moment` for a scene that should only show near its event, `through` for one that stays on until a later event,
-`side: 'near'` for one on the camera's side, `raise` for one that stands on a high foot of its own, and `before`
-in its label for a second line to go under its name until its own event comes).
+`moment` for a scene that should only show near its event, `side: 'near'` for one on the camera's side, `raise`
+for one that stands on a high foot of its own, and `before` in its label for a second line to go under its name until its own event comes).
 Placement slides it along and away from its event until it clears the path and the other pieces it can be on
 screen with. Of the clear spots it takes the one with most of the scene in view from its event, as a 1280×760
 desktop sees it with the event's card open (beside the card, out from under the event labels), for the least
