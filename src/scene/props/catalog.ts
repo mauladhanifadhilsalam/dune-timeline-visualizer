@@ -1,14 +1,19 @@
+import { DARK_RAISE } from './abomination';
+import { GATE_RAISE } from './regency';
 import { CAMP_PAD } from './camp';
 import { CHAMBER_RAISE, LEDGE } from './chamber';
-import { COURT_RAISE } from './court';
 import { CROSSING_ROCK } from './crossing';
 import { FAMINE_SITE } from './famine';
+import { COURT_RAISE } from './hall';
 import { RIVER_FOOTPRINT } from './river';
 import { RAID_FOOTPRINT, RAID_PAD } from './raid';
 import { SIETCH_MOUTH } from './sietch';
+import { TIGERS_PAD } from './tigers';
 import { PROBE_RAISE } from './probe';
 import type { WormOptions } from './sandworm';
+import { SKIN_PAD } from './runner';
 import { QUARTER_PAD } from './veterans';
+import { AERIE_RAISE } from './window';
 
 /** A circle of ground a piece occupies, in its local frame (x along the path, -z away from it). */
 export interface Circle {
@@ -44,7 +49,13 @@ export type PieceKind =
   | 'preacher'
   | 'arrakeen-falls'
   | 'sietch-raid'
-  | 'sandtrout-run'
+  | 'sandtrout-skin'
+  | 'keep-gate'
+  | 'abomination'
+  | 'laza-tigers'
+  | 'preacher-falls'
+  | 'alias-window'
+  | 'accession'
   | 'wedding'
   | 'god-emperor'
   | 'rakis-burning'
@@ -286,7 +297,7 @@ export const SET_PIECES: SetPiece[] = [
     kind: 'preacher',
     event: 'preacher-arrives',
     eras: ['atreides-empire'],
-    moment: 1,
+    moment: 0,
     lateral: 150,
     // The temple and its dome behind, the plaza and the throng (out to about 46 in front) before it.
     footprint: [
@@ -840,15 +851,133 @@ export const SET_PIECES: SetPiece[] = [
     note: "The ghola Hayt behind Paul with a knife, as the Tleilaxu made him to be, unable to bring it down: the conflict breaks him open, and he is Duncan Idaho again.",
   },
   {
-    kind: 'sandtrout-run',
+    kind: 'keep-gate',
+    event: 'alia-regency',
+    eras: ['atreides-empire'],
+    moment: 0,
+    // Before the Keep, which stands up behind it.
+    along: 2,
+    lateral: 104,
+    raise: GATE_RAISE,
+    footprint: [
+      { x: -34, z: 0, r: 34 },
+      { x: 0, z: 0, r: 36 },
+      { x: 34, z: 0, r: 34 },
+    ],
+    pad: { tint: '#a68a68', amount: 0.7 },
+    padRadius: 84,
+    label: { title: 'Alia, Regent', sub: 'and those who wait on her priests', height: 54 },
+    note: "Alia's regency at the gate of the Keep: petitioners in a long folded line, two priests of Muad'Dib's religion at the head of it who send most of them away, and over the gate Alia herself with Duncan Idaho, her husband.",
+  },
+  {
+    kind: 'abomination',
+    event: 'alia-abomination',
+    eras: ['atreides-empire'],
+    moment: 0,
+    hold: 'until the Baron has come',
+    along: 0,
+    lateral: 86,
+    raise: DARK_RAISE,
+    footprint: [
+      { x: -14, z: 0, r: 22 },
+      { x: 14, z: 0, r: 22 },
+    ],
+    pad: { tint: '#7d6552', amount: 0.6 },
+    padRadius: 56,
+    label: { title: 'Abomination', sub: 'Alia, and those she was born remembering', height: 43 },
+    note: "Alia's fall, in a dark room of the Keep: the lives she was born remembering crowd round her to be heard, and the one who pushes the rest aside is her grandfather, Baron Harkonnen, whose shadow is on the wall where hers should be. When he lifts his hand, she lifts hers.",
+  },
+  {
+    kind: 'laza-tigers',
+    event: 'laza-tigers',
+    eras: ['atreides-empire'],
+    moment: 0,
+    hold: 'until Leto has gone off alone',
+    along: 0,
+    lateral: 84,
+    footprint: [
+      { x: -28, z: 2, r: 22 },
+      { x: 18, z: -12, r: 26 },
+      { x: 44, z: -26, r: 28 },
+    ],
+    pad: { tint: '#a8643c', amount: 0.25 },
+    padRadius: TIGERS_PAD,
+    label: { title: 'The Laza tigers', sub: 'at the rocks outside Sietch Tabr', height: 46 },
+    note: "The Laza tigers of House Corrino at the rocks near Sietch Tabr: one stalking the twins across the sand and one along the ledge over them, the cleft Leto and Ghanima back into with their knives, and Leto going off alone into the desert afterwards, to be thought dead.",
+  },
+  {
+    kind: 'sandtrout-skin',
     event: 'sandtrout-skin',
     eras: ['atreides-empire'],
-    moment: 1,
-    // Far enough back that most of the run is inside the frame, and above the event's own label.
-    lateral: 175,
-    // His run, across the view.
-    footprint: [-150, -75, 0, 75, 150].map((x) => ({ x, z: -40, r: 26 })),
-    note: 'Leto II in the sandtrout skin: the living membrane gives him strength and speed no man has, and he runs across the open sand faster than any animal.',
+    moment: 0,
+    hold: 'until he has run',
+    // Clear of the event's own light, to the left of it.
+    along: -22,
+    lateral: 74,
+    // Where he stands, and the start of his run to the right.
+    footprint: [
+      { x: 0, z: 0, r: 22 },
+      { x: 34, z: -4, r: 16 },
+    ],
+    pad: { tint: '#9c5a38', amount: 0.3 },
+    padRadius: SKIN_PAD,
+    label: { title: 'Leto II', sub: 'and the sandtrout', height: 36 },
+    note: 'Leto II takes the sandtrout skin: they come to him across the wet sand and up over his arms and body, each lying down against the next until they are one living skin and only his face is bare; and then he runs, faster than any animal, over the open desert.',
+  },
+  {
+    kind: 'preacher-falls',
+    event: 'preacher-killed',
+    eras: ['atreides-empire'],
+    moment: 0,
+    hold: 'until the plaza has emptied',
+    lateral: 116,
+    // The same temple he spoke from before, and the same plaza.
+    footprint: [
+      { x: 0, z: -45, r: 55 },
+      { x: 0, z: 12, r: 62 },
+    ],
+    pad: { tint: '#b09a78', amount: 0.8 },
+    padRadius: 88,
+    label: { title: 'The Preacher', sub: "on the steps of Alia's temple", height: 52 },
+    note: "The Preacher's death on the steps of Alia's temple: a priest comes up out of the crowd with a knife, and the crowd breaks and runs, all but two who stand where they are, Leto II in the sandtrout skin and Ghanima, his children. Alia watches from a window.",
+  },
+  {
+    kind: 'alias-window',
+    event: 'alia-dies',
+    eras: ['atreides-empire'],
+    moment: 0,
+    hold: 'until the window is empty',
+    along: -4,
+    lateral: 80,
+    raise: AERIE_RAISE,
+    footprint: [
+      { x: -14, z: 0, r: 20 },
+      { x: 16, z: 0, r: 20 },
+    ],
+    pad: { tint: '#a08a6a', amount: 0.6 },
+    padRadius: 82,
+    label: { title: "Alia's window", sub: 'at the top of her temple', height: 62 },
+    note: "Alia's room at the top of her temple: Leto II come for her, the Baron's shadow on the wall behind her, and the one moment in which she is her own again and goes to the window. The curtain blows across it, and then it is empty.",
+  },
+  {
+    kind: 'accession',
+    event: 'leto-ascends',
+    eras: ['atreides-empire'],
+    moment: 0,
+    hold: 'until the hall is on its knees',
+    along: 16,
+    lateral: 112,
+    raise: COURT_RAISE,
+    footprint: [
+      { x: 0, z: 0, r: 28 },
+      { x: -28, z: 0, r: 28 },
+      { x: 28, z: 0, r: 28 },
+    ],
+    // The first grass.
+    pad: { tint: '#7d9446', amount: 0.85 },
+    padRadius: 84,
+    label: { title: 'Leto II enthroned', sub: "in his father's hall at Arrakeen", height: 52 },
+    note: "Leto II takes the throne in the great hall of the Keep, a child of nine in the grey sandtrout skin, with Ghanima beside him and Farad'n Corrino writing it down as his scribe. The hall kneels, and the light from the doors lies along the floor to the throne, a golden path. Outside is the first green on Arrakis.",
   },
   {
     kind: 'wedding',

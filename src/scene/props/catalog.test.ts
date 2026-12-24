@@ -97,6 +97,13 @@ describe('set pieces', () => {
     for (const e of told) expect(SET_PIECES.some((p) => p.event === e.id), e.id).toBe(true);
   });
 
+  it('show something at every moment of Children of Dune told on the page', () => {
+    // Of its eight events, three shared one temple and two had nothing at all.
+    const told = EVENTS.filter((e) => e.novel === 'children' && e.mode === 'depicted');
+    expect(told.length).toBeGreaterThan(7);
+    for (const e of told) expect(SET_PIECES.some((p) => p.event === e.id && p.moment === 0), e.id).toBe(true);
+  });
+
   it('give every worm its swimming parameters', () => {
     for (const p of SET_PIECES.filter((x) => x.kind === 'worm')) expect(p.worm).toBeDefined();
   });

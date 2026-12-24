@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { rng } from '../noise';
 import { Kit, batter, box, dome, glow, lights } from './kit';
+import { palms } from './palms';
 import { buildRidge } from './ridge';
 import { surface } from './surface';
 import { Thopter } from './thopter';
@@ -20,6 +21,11 @@ const AVENUE = 5.5;
 const PRECINCT = { x: 40, z: 33 };
 /** How far everything is sunk, so dune noise round the pad's edge never shows a floating base. */
 const SUNK = 12;
+/** The twenty date palms before the Residency, each of which drinks what five men would in a day. */
+const RESIDENCY_PALMS = Array.from({ length: 20 }, (_, i): [number, number, number] => {
+  const k = Math.floor(i / 2);
+  return [(i % 2 ? 1 : -1) * (8.5 + (k % 5) * 4.6), 1.2, 23.5 + Math.floor(k / 5) * 6.5];
+});
 
 /** Sun-baked plaster and mud brick, with a whitewashed house here and there. */
 const PLASTER = ['#b58e66', '#a67f5a', '#c29c73', '#987353', '#ae8a69', '#8d6b50', '#cbb18c'];
@@ -45,7 +51,7 @@ export class Arrakeen {
     this.cityWall(town);
     this.residency(town, windows);
     this.field(town);
-    this.group.add(town.mesh(stone), palms());
+    this.group.add(town.mesh(stone), palms(RESIDENCY_PALMS));
 
     // Lit windows are slits, as they would be in a wall a metre thick, not picture windows.
     const lit = lights(windows, box(0.62, 1.25, 0.62), glow('#ffb866', 1.55));
@@ -355,37 +361,4 @@ export class Arrakeen {
       t.update(time);
     }
   }
-}
-
-/** The twenty date palms before the Residency, each of which drinks what five men would in a day. */
-function palms(): THREE.InstancedMesh {
-  const kit = new Kit();
-  const trunk = new THREE.CylinderGeometry(0.2, 0.36, 7, 6, 4).translate(0, 3.5, 0);
-  const p = trunk.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + (p.getY(i) / 7) ** 2 * 0.7);
-  kit.add(trunk, '#6a4b32', { shade: [0.5, 1] });
-  for (let i = 0; i < 11; i++) {
-    const a = (i / 11) * Math.PI * 2 + (i % 2) * 0.3;
-    const frond = new THREE.PlaneGeometry(4.4, 0.95, 5, 2).rotateX(-Math.PI / 2).translate(2.2, 0, 0);
-    const f = frond.attributes.position as THREE.BufferAttribute;
-    for (let k = 0; k < f.count; k++) {
-      const t = f.getX(k) / 4.4;
-      // Arching up and over, folded along the middle, narrowing to the tip.
-      f.setXYZ(k, f.getX(k) * 0.95, 1.5 * t - 3.1 * t * t - Math.abs(f.getZ(k)) * 0.5 - (i % 2) * t * 0.8, f.getZ(k) * (1 - t * 0.75));
-    }
-    kit.add(frond, i % 2 ? '#5d6b34' : '#6f7a3e', { at: [0.7, 6.95, 0], turn: [0, a, 0] });
-  }
-  const N = 20;
-  const grove = new THREE.InstancedMesh(kit.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), N);
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  for (let i = 0; i < N; i++) {
-    const side = i % 2 ? 1 : -1;
-    const k = Math.floor(i / 2);
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), i * 2.1);
-    const s = 0.85 + ((i * 37) % 10) * 0.035;
-    m.compose(new THREE.Vector3(side * (8.5 + (k % 5) * 4.6), 1.2, 23.5 + Math.floor(k / 5) * 6.5), q, new THREE.Vector3(s, s, s));
-    grove.setMatrixAt(i, m);
-  }
-  return grove;
 }

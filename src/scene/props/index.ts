@@ -34,7 +34,13 @@ import { ORDERS_SEEN, OneOrder } from './orders';
 import { ESCAPE_SEEN, NoShipEscape } from './escape';
 import { GARDEN_SEEN, LastGarden } from './garden';
 import { Grounds } from '../worlds';
-import { SandtroutRun } from './runner';
+import { SKIN_SEEN, SandtroutSkin } from './runner';
+import { ACCESSION_SEEN, Accession } from './accession';
+import { KeepGate } from './regency';
+import { MARTYR_SEEN, PreacherFalls } from './martyr';
+import { AliasWindow, WINDOW_SEEN } from './window';
+import { LazaTigers, TIGERS_SEEN } from './tigers';
+import { ABOMINATION_SEEN, Abomination } from './abomination';
 import { WeddingProcession } from './wedding';
 import { HarvesterRescue, RESCUE_SEEN } from './rescue';
 import { BIRTH_SEEN, BirthChamber, HaytWakes, WAKES_SEEN } from './chamber';
@@ -221,7 +227,13 @@ export class WorldProps {
   private chamberPiece: Piece | null = null;
   private readonly wakes = new HaytWakes();
   private wakesPiece: Piece | null = null;
-  private readonly run = new SandtroutRun();
+  private readonly gate = new KeepGate();
+  private readonly dark = new Abomination();
+  private readonly tigers = new LazaTigers();
+  private readonly skin = new SandtroutSkin();
+  private readonly martyr = new PreacherFalls();
+  private readonly aerie = new AliasWindow();
+  private readonly accession = new Accession();
   private readonly wedding = new WeddingProcession({
     route: () => this.river.roadRoute(),
     heightAt: (x, z) => this.river.roadY(x, z),
@@ -448,9 +460,34 @@ export class WorldProps {
           piece.holdFor = WAKES_SEEN;
           this.wakesPiece = piece;
           break;
-        case 'sandtrout-run':
-          piece.object = this.run.group;
-          piece.fit = (c, q) => this.run.fit(c, q);
+        case 'keep-gate':
+          piece.object = this.gate.group;
+          break;
+        case 'abomination':
+          piece.object = this.dark.group;
+          piece.holdFor = ABOMINATION_SEEN;
+          break;
+        case 'laza-tigers':
+          piece.object = this.tigers.group;
+          piece.fit = (c, q) => this.tigers.fit(c, q);
+          piece.holdFor = TIGERS_SEEN;
+          break;
+        case 'sandtrout-skin':
+          piece.object = this.skin.group;
+          piece.fit = (c, q) => this.skin.fit(c, q);
+          piece.holdFor = SKIN_SEEN;
+          break;
+        case 'preacher-falls':
+          piece.object = this.martyr.group;
+          piece.holdFor = MARTYR_SEEN;
+          break;
+        case 'alias-window':
+          piece.object = this.aerie.group;
+          piece.holdFor = WINDOW_SEEN;
+          break;
+        case 'accession':
+          piece.object = this.accession.group;
+          piece.holdFor = ACCESSION_SEEN;
           break;
         case 'wedding':
           piece.object = this.wedding.group;
@@ -1127,11 +1164,17 @@ export class WorldProps {
     const outside = this.wakesPiece?.own;
     this.chamber.update(time, dt, this.arrivedAt(this.chamberPiece, focusT, settled), !!outside && focusT > outside[0]);
     this.wakes.update(time, dt, this.arrivedAt(this.wakesPiece, focusT, settled));
-    this.run.update(time, dt, this.dust);
     this.wedding.update(time);
     this.godEmperor.update(time);
     this.rakis.update(time, dt, this.smoke, this.spice, this.exhaust);
     const come = (kind: PieceKind) => this.arrivedAt(this.pieceOf(kind), focusT, settled);
+    this.gate.update(time);
+    this.dark.update(time, dt, come('abomination'));
+    this.tigers.update(time, dt, this.dust, come('laza-tigers'));
+    this.skin.update(time, dt, this.dust, come('sandtrout-skin'));
+    this.martyr.update(time, dt, this.dust, come('preacher-falls'));
+    this.aerie.update(time, dt, come('alias-window'));
+    this.accession.update(time, dt, come('accession'));
     this.sheeana.update(time, dt, this.dust, come('sheeana-dances'));
     this.gammu.update(time);
     this.matres.update(time, dt, this.dust, come('matres-landing'));

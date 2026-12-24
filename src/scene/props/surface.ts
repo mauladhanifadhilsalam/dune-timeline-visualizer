@@ -8,9 +8,10 @@ import { AIR_GLSL, breathe } from '../air';
  *  - `hull`: riveted plates of metal, each a little different from the next, streaked with use;
  *  - `hide`: a sandworm's skin, wrinkled round the body and pitted;
  *  - `skin`: living sandtrout grown together, soft and finely creased;
+ *  - `pelt`: a tiger's: short fur in dark stripes round the body, pale underneath;
  *  - `plain`: nothing of its own, only the light.
  */
-export type Grain = 'stone' | 'masonry' | 'hull' | 'hide' | 'skin' | 'plain';
+export type Grain = 'stone' | 'masonry' | 'hull' | 'hide' | 'skin' | 'pelt' | 'plain';
 
 export interface SurfaceOptions extends THREE.MeshStandardMaterialParameters {
   grain?: Grain;
@@ -91,6 +92,15 @@ const GRAINS: Record<Grain, string> = {
     tone = 0.78 + 0.42 * (mottle - 0.4) - 0.16 * smoothstep(0.86, 1.0, vein) + 0.14 * (crease - 0.5);
     height = crease * 0.035 + mottle * 0.05;
     gloss = (mottle - 0.5) * 0.3;`,
+  pelt: /* glsl */ `
+    // Rings round the length of it (X), broken and forked, thinning out over the belly.
+    float bend = air_n3(sp * vec3(0.9, 1.3, 1.3)) * 1.5 + abs(sp.z) * 0.35;
+    float ring = abs(fract(sp.x * 1.15 + bend) * 2.0 - 1.0);
+    float under = smoothstep(-0.75, -0.2, vSurfN.y);
+    float stripe = smoothstep(0.62, 0.74, ring + (air_n3(sp * 2.6) - 0.5) * 0.3) * under;
+    float fur = air_n3(sp * vec3(3.0, 9.0, 9.0)) * near(0.12);
+    tone = mix(1.45, 1.0, under) * (1.0 - 0.88 * stripe) + 0.12 * (fur - 0.5);
+    height = fur * 0.03;`,
 };
 
 /**
