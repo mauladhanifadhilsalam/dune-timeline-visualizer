@@ -68,6 +68,12 @@ describe('the map of Arrakis', () => {
     expect(highest).toBeGreaterThan(3500);
   });
 
+  it('names a long wall only where the wall stands', () => {
+    const long = PLACES.filter((p) => p.along);
+    expect(long.map((p) => p.id)).toContain('shield-wall');
+    for (const p of long) for (const q of [p.at, ...p.along!]) expect(altitudeAt(...q), `${p.id} at ${q}`).toBeGreaterThan(2000);
+  });
+
   it('wears its rock into gullies and ledges, and leaves the stated heights as they are', () => {
     for (const p of PLACES) if (p.alt !== undefined && !p.altNote) expect(weathered(...p.at), p.id).toBeCloseTo(at(p.id), 5);
     let worn = 0;

@@ -57,9 +57,16 @@ const RANGE: Record<PlaceKind, number> = {
 /** Names that stand higher over their place than their kind does: Arrakeen's clear of its keep, and the gap's behind it clear of Arrakeen's. */
 const LIFT: Record<string, number> = { arrakeen: 48, 'old-gap': 38 };
 
+/** How long a name takes to fade (ms), before it can come up somewhere else. */
+const FADE = 250;
+
 interface MapLabel {
   place: Place;
   obj: CSS2DObject;
+  /** Where the name can stand, best first, which of them it is at, and when it last went out. */
+  spots: THREE.Vector3[];
+  spot: number;
+  hidAt: number;
   el: HTMLElement;
   w: number;
   h: number;
@@ -175,10 +182,12 @@ export class ArrakisMap {
     const obj = new CSS2DObject(el);
     const region = place.kind === 'region' || place.kind === 'pointer';
     obj.center.set(0.5, region ? 0.5 : 1);
-    this.spot(place.at, obj.position);
-    obj.position.y += LIFT[place.id] ?? (region ? 4 : place.kind === 'city' || place.kind === 'sietch' || place.kind === 'shrine' ? 20 : 13);
+    const lift = LIFT[place.id] ?? (region ? 4 : place.kind === 'city' || place.kind === 'sietch' || place.kind === 'shrine' ? 20 : 13);
+    const spots = [place.at, ...(place.along ?? [])].map((at) => this.spot(at));
+    for (const p of spots) p.y += lift;
+    obj.position.copy(spots[0]);
     this.scene.add(obj);
-    this.labels.push({ place, obj, el, w: 0, h: 0, shown: false });
+    this.labels.push({ place, obj, spots, spot: 0, hidAt: -Infinity, el, w: 0, h: 0, shown: false });
   }
 
   /** Height of the ground under a point, for keeping the camera above it. */
@@ -242,42 +251,58 @@ export class ArrakisMap {
     const placed = [...blocked];
     // (Seen from that much further back, names are shown from that much further off.)
     const back = this.back(width / height);
-    const cands: { l: MapLabel; pri: number; x: number; y: number }[] = [];
+    const now = performance.now();
+    const cands: { l: MapLabel; pri: number; at: { i: number; x: number; y: number }[] }[] = [];
     for (const l of this.labels) {
-      const d = l.obj.position.distanceTo(camera.position) / back;
       const chosen = l.place.id === this.selected;
-      const v = this.v.copy(l.obj.position).project(camera);
-      if ((!chosen && d > RANGE[l.place.kind]) || v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) {
+      const at: { i: number; x: number; y: number }[] = [];
+      let near = Infinity;
+      l.spots.forEach((p, i) => {
+        // The chosen place is named where its light stands.
+        if (chosen && i) return;
+        const d = p.distanceTo(camera.position) / back;
+        const v = this.v.copy(p).project(camera);
+        if ((!chosen && d > RANGE[l.place.kind]) || v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) return;
+        near = Math.min(near, d);
+        // It does not jump: it stays where it is until it must go out, and comes up elsewhere once it has.
+        if (i === l.spot || (!l.shown && now - l.hidAt > FADE)) at.push({ i, x: (v.x * 0.5 + 0.5) * width, y: (-v.y * 0.5 + 0.5) * height });
+      });
+      if (!at.length) {
         this.show(l, false);
         continue;
       }
-      const pri = chosen ? 1e6 : PRIORITY[l.place.kind] + (this.o.eventsAt(l.place.id) ? 150 : 0) - d * 0.05;
-      cands.push({ l, pri, x: (v.x * 0.5 + 0.5) * width, y: (-v.y * 0.5 + 0.5) * height });
+      const pri = chosen ? 1e6 : PRIORITY[l.place.kind] + (this.o.eventsAt(l.place.id) ? 150 : 0) - near * 0.05;
+      cands.push({ l, pri, at });
     }
     cands.sort((a, b) => b.pri - a.pri);
-    for (const { l, x, y } of cands) {
+    for (const { l, at } of cands) {
       if (!l.w && l.el.isConnected && l.el.offsetWidth) {
         l.w = l.el.offsetWidth;
         l.h = l.el.offsetHeight;
       }
       const w = l.w || 120;
       const h = l.h || 28;
-      const x0 = x - w * l.obj.center.x - 3;
-      const y0 = y - h * l.obj.center.y - 3;
-      const x1 = x0 + w + 6;
-      const y1 = y0 + h + 6;
-      let clash = x0 < 4 || y0 < 4 || x1 > width - 4 || y1 > height - 4;
-      for (let i = 0; !clash && i < placed.length; i += 4) {
-        clash = x0 < placed[i + 2] && x1 > placed[i] && y0 < placed[i + 3] && y1 > placed[i + 1];
-      }
-      this.show(l, !clash);
-      if (!clash) placed.push(x0, y0, x1, y1);
+      const clear = at.find(({ x, y }) => {
+        const x0 = x - w * l.obj.center.x - 3;
+        const y0 = y - h * l.obj.center.y - 3;
+        const x1 = x0 + w + 6;
+        const y1 = y0 + h + 6;
+        if (x0 < 4 || y0 < 4 || x1 > width - 4 || y1 > height - 4) return false;
+        for (let i = 0; i < placed.length; i += 4) {
+          if (x0 < placed[i + 2] && x1 > placed[i] && y0 < placed[i + 3] && y1 > placed[i + 1]) return false;
+        }
+        placed.push(x0, y0, x1, y1);
+        return true;
+      });
+      if (clear) l.obj.position.copy(l.spots[(l.spot = clear.i)]);
+      this.show(l, !!clear);
     }
   }
 
   private show(l: MapLabel, on: boolean): void {
     if (l.shown === on) return;
     l.shown = on;
+    if (!on) l.hidAt = performance.now();
     l.el.classList.toggle('on', on);
   }
 }

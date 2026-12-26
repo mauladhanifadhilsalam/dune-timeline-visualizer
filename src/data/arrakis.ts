@@ -30,6 +30,8 @@ export interface Place {
   name: string;
   kind: PlaceKind;
   at: [number, number];
+  /** Other points along something long, where its name may stand when `at` is out of view, best first. */
+  along?: [number, number][];
   /** Metres above the Great Bled, as the map or the Cartographic Notes give it. */
   alt?: number;
   /** Shown with the altitude when the book gives a bound rather than a height. */
@@ -80,7 +82,15 @@ export const PLACES: Place[] = [
     alt: 4600,
     note: 'A high scarp rising out of the Arrakeen Shield Wall.',
   },
-  { id: 'shield-wall', name: 'Shield Wall', kind: 'ridge', at: [0.63, 0.5], alt: 4500, altNote: 'up to' },
+  {
+    id: 'shield-wall',
+    name: 'Shield Wall',
+    kind: 'ridge',
+    at: [0.63, 0.5],
+    along: [[0.645, 0.775], [0.22, 0.97], [0.48, 0.34]],
+    alt: 4500,
+    altNote: 'up to',
+  },
   { id: 'hole-in-the-rock', name: 'Hole-in-the-Rock', kind: 'rock', at: [0.35, 0.3] },
   { id: 'sihaya-ridge', name: 'Sihaya Ridge', kind: 'ridge', at: [1.07, 0.71], alt: 224 },
   { id: 'gara-kulon', name: 'Gara Kulon', kind: 'village', at: [1.28, 0.33] },

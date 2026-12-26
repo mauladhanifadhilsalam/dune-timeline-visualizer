@@ -19,6 +19,12 @@ test('the map of Arrakis names its places and leads to and from the timeline', a
   expect(new URL(page.url()).hash).toBe('#map/arrakeen');
   await expect(page.locator('.map-lbl.on', { hasText: 'Old Gap' })).toBeVisible();
 
+  // The wall it stands under is named on what the card leaves in view of it.
+  const wall = page.locator('.map-lbl.on[data-place="shield-wall"]');
+  await expect(wall).toBeVisible();
+  const [name, card] = [await wall.boundingBox(), await page.locator('#panel').boundingBox()];
+  expect(name!.x + name!.width).toBeLessThan(card!.x);
+
   // The whole map: its places named, never one name over another.
   await page.click('.nav-btn >> text=The whole map');
   await expect(page.locator('#panel')).toBeHidden();
