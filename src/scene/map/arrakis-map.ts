@@ -54,6 +54,9 @@ const RANGE: Record<PlaceKind, number> = {
   pole: 4500,
 };
 
+/** Names that stand higher over their place than their kind does: Arrakeen's clear of its keep, and the gap's behind it clear of Arrakeen's. */
+const LIFT: Record<string, number> = { arrakeen: 48, 'old-gap': 38 };
+
 interface MapLabel {
   place: Place;
   obj: CSS2DObject;
@@ -173,7 +176,7 @@ export class ArrakisMap {
     const region = place.kind === 'region' || place.kind === 'pointer';
     obj.center.set(0.5, region ? 0.5 : 1);
     this.spot(place.at, obj.position);
-    obj.position.y += region ? 4 : place.id === 'arrakeen' ? 48 : place.kind === 'city' || place.kind === 'sietch' || place.kind === 'shrine' ? 20 : 13;
+    obj.position.y += LIFT[place.id] ?? (region ? 4 : place.kind === 'city' || place.kind === 'sietch' || place.kind === 'shrine' ? 20 : 13);
     this.scene.add(obj);
     this.labels.push({ place, obj, el, w: 0, h: 0, shown: false });
   }
