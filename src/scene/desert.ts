@@ -557,6 +557,16 @@ function buildMoon(dir: THREE.Vector3, size: number, withMouse: boolean, seed: n
   return s;
 }
 
+/** Sky, stars and moons. They ride with the camera (whoever draws them moves them), so they show no parallax. */
+export function createCelestial(): THREE.Group {
+  return new THREE.Group().add(
+    buildSky(),
+    buildStars(),
+    buildMoon(new THREE.Vector3(0.5, 0.42, 0.75), 300, false, 7),
+    buildMoon(new THREE.Vector3(0.82, 0.26, 0.5), 170, true, 11),
+  );
+}
+
 const sandVertex = /* glsl */ `
   uniform float uTime;
   uniform vec3 uCenter;
@@ -715,12 +725,7 @@ export function createDesert(path: GoldenPath): Desert {
   group.add(buildTerrain(path));
   const forest = createForest();
   group.add(forest.group);
-  // Sky, stars and moons ride with the camera so they show no parallax.
-  const celestial = new THREE.Group();
-  celestial.add(buildSky());
-  celestial.add(buildStars());
-  celestial.add(buildMoon(new THREE.Vector3(0.5, 0.42, 0.75), 300, false, 7));
-  celestial.add(buildMoon(new THREE.Vector3(0.82, 0.26, 0.5), 170, true, 11));
+  const celestial = createCelestial();
   group.add(celestial);
 
   const dusk = SKIES.dusk;

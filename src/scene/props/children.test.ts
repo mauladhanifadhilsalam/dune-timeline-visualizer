@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { ABOMINATION_SEEN, Abomination } from './abomination';
 import { ACCESSION_SEEN, Accession } from './accession';
+import { BIRTH_SEEN, BirthChamber } from './chamber';
 import { MARTYR_SEEN, PreacherFalls } from './martyr';
 import type { Particles } from './particles';
 import { KeepGate } from './regency';
@@ -33,6 +34,7 @@ const run = (s: Scene, seconds: number) => {
 /** What a scene keeps to itself. */
 const inside = <T>(s: object) => s as unknown as T;
 
+const birth = () => play(new BirthChamber(), (s, t, a) => s.update(t, DT, a));
 const wakes = () => play(new HaytWakes(), (s, t, a) => s.update(t, DT, a));
 const gate = () => play(new KeepGate(), (s, t) => s.update(t));
 const dark = () => play(new Abomination(), (s, t, a) => s.update(t, DT, a));
@@ -65,6 +67,7 @@ function standing(root: THREE.Object3D): Map<string, THREE.Vector3> {
 describe('the scenes from the end of Dune Messiah through Children of Dune', () => {
   // How far anything in it may go in a tenth of a second: a run, a spring, and Leto in his new skin.
   const cases: [string, number, number, () => Scene][] = [
+    ['the birth', 74, 1.4, birth],
     ['the ghola and his knife', 82, 1.4, wakes],
     ["the regent's gate", 60, 1.6, gate],
     ['the Baron in the dark', 80, 2.4, dark],
@@ -93,13 +96,34 @@ describe('the scenes from the end of Dune Messiah through Children of Dune', () 
   }
 
   it('wait for the camera', () => {
-    for (const make of [wakes, dark, tigers, skin, martyr, aerie, throne]) {
+    for (const make of [birth, wakes, dark, tigers, skin, martyr, aerie, throne]) {
       const scene = make();
       scene.step(false);
       const clock = inside<{ turn: { t: number } }>(scene).turn;
       const at = JSON.stringify(clock);
       for (let i = 0; i < 40; i++) scene.step(false);
       expect(JSON.stringify(clock)).toBe(at);
+    }
+  });
+
+  it('Paul comes to her, sees both children lit while the tour waits, and goes out the way he faces', () => {
+    const s = birth();
+    const { paul, cradle } = inside<{ paul: { group: THREE.Group }; cradle: THREE.Color[] }>(s);
+    s.step();
+    expect(paul.group.visible).toBe(false);
+    run(s, 7);
+    expect(paul.group.visible).toBe(true);
+    expect(cradle[0].r).toBe(0);
+    run(s, BIRTH_SEEN - 7.5);
+    expect(Math.min(cradle[0].r, cradle[1].r)).toBeGreaterThan(1);
+    // On foot, wherever he goes, he goes forwards.
+    const was = paul.group.position.clone();
+    const ahead = new THREE.Vector3();
+    for (let i = 0; i < 740; i++) {
+      s.step();
+      const went = paul.group.position.clone().sub(was).setY(0);
+      was.copy(paul.group.position);
+      if (paul.group.visible && went.length() > 0.12 && went.length() < 3) expect(went.normalize().dot(ahead.set(0, 0, 1).applyQuaternion(paul.group.quaternion).setY(0).normalize())).toBeGreaterThan(0.5);
     }
   });
 

@@ -1710,6 +1710,9 @@ kbd {
     order: 7;
     margin: 8px 0;
   }
+  .panel-source {
+    order: 8;
+  }
   .panel-people {
     font-size: 13px;
   }

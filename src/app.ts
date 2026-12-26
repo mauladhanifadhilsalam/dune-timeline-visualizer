@@ -685,6 +685,7 @@ export function createApp(): void {
       const c = world.controls;
       beforeMap = { eye: world.camera.position.clone(), target: c.target.clone(), ground: world.groundAt, max: c.maxDistance, polar: c.maxPolarAngle };
       world.showScene(arrakis.scene);
+      arrakis.light(true);
       world.groundAt = arrakis.groundAt;
       c.maxDistance = 6000;
       c.maxPolarAngle = Math.PI * 0.42;
@@ -725,6 +726,7 @@ export function createApp(): void {
     mapOpen = false;
     mapPlace = null;
     world.showScene(world.scene);
+    arrakis?.light(false);
     world.groundAt = beforeMap.ground;
     world.controls.maxDistance = beforeMap.max;
     world.controls.maxPolarAngle = beforeMap.polar;
@@ -765,12 +767,15 @@ export function createApp(): void {
   const TOUR_FROM = 'muaddib';
   function startTour(): void {
     state.touring = true;
+    // Looking round does not end it: the ride there and the stay go on.
+    world.fliesOn = true;
     tourBtn.setAttribute('aria-pressed', 'true');
     tourStep();
   }
   function stopTour(): void {
     if (!state.touring) return;
     state.touring = false;
+    world.fliesOn = false;
     tourAt = null;
     tourStop = null;
     tourBtn.setAttribute('aria-pressed', 'false');
@@ -828,7 +833,6 @@ export function createApp(): void {
     hideHint();
   }
   tourBtn.addEventListener('click', () => (state.touring ? stopTour() : startTour()));
-  world.onUserInteract = () => stopTour();
 
   // ── Controls: segmented toggles and the View popover ────────────────────────────────────
   const viewPop = $('#view-pop');
@@ -1219,7 +1223,7 @@ export function createApp(): void {
     else if (choice.at && res.byId.has(choice.at)) select(choice.at);
     else if (choice.tour) {
       startTour();
-      flashHint(coarsePointer.matches ? 'Tap anywhere to stop the tour.' : '→ moves on sooner. Click, drag or press Space to stop the tour.', 6000);
+      flashHint(coarsePointer.matches ? 'Look around as you like: the tour goes on. Tap its button to stop it.' : 'Look around as you like: the tour goes on. → moves on sooner, Space stops it.', 6000);
     } else if (res.byId.has(START)) select(START, { done: hint });
     else hint();
   }
@@ -1295,7 +1299,8 @@ export function createApp(): void {
       world.setResolution(detail.resolution);
       desert.setShadows(detail.shadows);
     }
-    if (state.touring && tourAt !== null && elapsed >= tourAt) {
+    // (Not out of the hands of someone looking round: once they let go.)
+    if (state.touring && tourAt !== null && elapsed >= tourAt && !world.held) {
       tourAt = null;
       tourStep();
     }
@@ -1309,7 +1314,8 @@ export function createApp(): void {
     // On the map, nothing of the timeline needs moving: its scene is not even drawn.
     if (mapOpen && arrakis) {
       world.update(dt);
-      arrakis.update(world.camera, world.width, world.height, blockedRects());
+      if (!reducedMotion.matches) arrakis.tick(elapsed);
+      arrakis.update(world.camera, world.controls.target, world.width, world.height, blockedRects());
       world.render();
       requestAnimationFrame(frameLoop);
       return;

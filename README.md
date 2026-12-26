@@ -25,8 +25,9 @@ npm run e2e       # browser tests against the build (see Tests below)
   and where a scene holds the tour (a landing, the battle) a line says what it is waiting for. A stop lasts
   as long as its card takes to read (about four words a second after a first look, between 6.5 and 22
   seconds), or as long as its scene takes to play out if that is longer: some fifteen minutes for the whole
-  tour. `→` moves on to the next stop sooner. Choosing an event yourself (a light, the card's Earlier and
-  Later, search, `←`) ends the tour, and after its last stop it says that it has ended.
+  tour. `→` moves on to the next stop sooner. Turning or zooming the camera does not end it: the ride and the
+  stay go on, though it waits until you let go. Choosing an event yourself (a light, the card's Earlier and
+  Later, search, `←`) does, and after its last stop it says that it has ended.
 - **The path.** One glowing curve over a desert at dusk, with nine eras marked by gates. Each light is a
   dated event, coloured and tagged by the novel it comes from.
   - **Solid orbs** happen on the page.
@@ -226,15 +227,21 @@ npm run e2e       # browser tests against the build (see Tests below)
   over rippled sand. Surfaces (rock, plaster, riveted hull, worm hide) are drawn in the shader
   (`src/scene/props/surface.ts`), so there is no texture to download. On a machine that cannot keep up, the
   scene gives up some sharpness, then the shadows, and does not take them back (`src/scene/pace.ts`).
-- **The map of Arrakis.** The Map button (or `M`) swaps the path for a relief model of the planet's north
-  polar regions, after the map and Cartographic Notes in *Dune*: the Shield Wall round the Imperial Basin
+- **The map of Arrakis.** The Map button (or `M`) swaps the path for the planet's north polar regions from
+  high in the air, after the map and Cartographic Notes in *Dune*: the Shield Wall round the Imperial Basin
   with Arrakeen at its rim and the Old Gap cut through it, Carthag, Sietch Tabr, Mt. Idaho, the Polar Sink,
   the false walls, Harg Pass and the shrine of Leto's skull, the Great Flat and the ergs, with every place
   the map names and every altitude the book gives (heights exaggerated about twelve times, as relief models
-  are). Choosing a name shows what the book says of it and the events that happen there; an event's card
-  links to its place on the map (`#map/arrakeen` links straight to one). It is our own model of the book's
-  geography, not a copy of its map: the names, where they lie and the stated heights are Herbert's, the
-  shape of the land between them is ours. Only events whose place the books make plain are linked.
+  are). It lies under the same dusk sky as the path, whatever the era: rock worn into gullies and ledges,
+  dune trains across the wind, long shadows from a low sun, towns with their lamps lit, now and then a
+  worm going by under the sand, and at the edge of what the book names only blown dust. Choosing a name
+  shows what the book says of it and the events that happen there; an event's card links to its place on
+  the map (`#map/arrakeen` links straight to one). It is our own model of the book's geography, not a copy
+  of its map: the names, where they lie and the stated heights are Herbert's, the shape of the land between
+  them is ours. Only events whose place the books make plain are linked.
+  - The land is worked out once, when the map is first opened (`src/scene/map/relief.ts`), its shadows
+    with it, so they cost nothing as you fly over it; what is finer than its triangles is drawn in the
+    shader (`src/scene/map/ground.ts`).
 - **Camera.** It travels along the golden path itself, riding beside the thread through every bend at the
   angle you've orbited to.
   - A step to a neighbouring event takes about two seconds.
@@ -311,7 +318,8 @@ src/
   scene/         Three.js: desert (terrain shader, spice motes), Leto II's forest (what grows where,
                  and the trees), the ecology and the air they share, sky and moons, the path,
                  the ground of the other worlds, markers and labels, camera, frame-rate watch
-  scene/map/     the map of Arrakis: relief (heights from the book's features) and the model
+  scene/map/     the map of Arrakis: relief (heights from the book's features), the ground and its shader,
+                 the towns and sietches, and the model
   scene/props/   set pieces: catalog (what stands where and when), placement solver, heighliner,
                  Arrakeen, harvester, sandworm, crysknife, wreckage, storm, Shield Wall and the
                  Battle of Arrakeen (collapse, worm charge), thumper, the walk, the Idaho River,
@@ -364,7 +372,8 @@ and the scene runs on a fake clock, one fixed step per frame, so every run sees 
   down and one gets away; the river fails after Leto II and the people leave; and in the last novels the ground
   changes with the world, the sand comes on into the orchards and the no-ship goes from sight in the air
 - `tour`: the guided tour stays at the landings until they have played out, and says so; `→` moves it on
-  and choosing an event yourself ends it; it says when it has run out of stops
+  and choosing an event yourself ends it, but looking round does not, on the ride or at a stop; it says
+  when it has run out of stops
 - `camera`: a jump across the eras lifts off the thread and holds its heading, stepping on in mid-ride
   keeps the camera moving, and labels stay on their lights while it rides
 - `map`: the map of Arrakis opens from an event's place, names its places without overlap, and leads back

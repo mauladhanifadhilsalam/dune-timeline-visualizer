@@ -823,17 +823,16 @@ export const SET_PIECES: SetPiece[] = [
     eras: ['atreides-empire'],
     moment: 0,
     hold: 'until both children have been born',
-    // Where the room is over its event's label.
-    along: 3,
-    lateral: 98,
+    along: 2,
+    lateral: 66,
     raise: CHAMBER_RAISE,
     footprint: [
-      { x: -13, z: -6, r: 24 },
-      { x: 30, z: -8, r: 22 },
+      { x: -25, z: -16, r: 29 },
+      { x: 25, z: -16, r: 29 },
     ],
     pad: { tint: '#a87a55', amount: 0.3 },
-    padRadius: 62,
-    label: { title: 'Inside Sietch Tabr', height: 43.5 },
+    padRadius: 70,
+    label: { title: 'Inside Sietch Tabr', height: 56 },
     note: "A room in Sietch Tabr, cut open: Chani dead of the birth, the lamp over her gone down, and a light over each of two cradles where Paul, blind and seeing only by his visions, had foreseen one.",
   },
   {

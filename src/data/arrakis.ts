@@ -195,6 +195,8 @@ export const RELIEF: Relief[] = [
   },
   { kind: 'peak', at: [-0.47, 0.7], alt: 7400, radius: 0.07 },
   { kind: 'peak', at: [0.08, 0.98], alt: 8110, radius: 0.065 },
+  { kind: 'peak', at: [0.335, 0.95], alt: 4300, radius: 0.036 },
+  { kind: 'peak', at: [0.425, 0.93], alt: 4400, radius: 0.034 },
   { kind: 'plateau', at: [0.05, 0.88], radius: 0.075, alt: 4600, rough: 0.12 },
   { kind: 'ridge', path: [[0.46, 0.865], [0.51, 0.845], [0.56, 0.83]], alt: 4600, width: 0.035, rough: 0 },
   { kind: 'peak', at: [-0.21, 0.66], alt: 1500, radius: 0.03 },
@@ -244,7 +246,8 @@ export const RELIEF: Relief[] = [
   { kind: 'basin', at: [-0.19, 1.18], radius: [0.06, 0.05], alt: 800 },
 
   // Passes, then what lies below the Bled.
-  { kind: 'notch', at: [0.38, 0.93], radius: 0.03, alt: 2240 },
+  // (The Old Gap: a slot blasted right through the wall, which stands high on either side of it.)
+  { kind: 'chasm', path: [[0.345, 1.06], [0.366, 0.985], [0.38, 0.93], [0.402, 0.88], [0.41, 0.83]], width: 0.021, alt: 2240 },
   { kind: 'notch', at: [-0.31, 0.11], radius: 0.035, alt: 200 },
   { kind: 'notch', at: [0.43, -0.26], radius: 0.03, alt: 300 },
   { kind: 'sink', at: [0.03, 0.03], radius: [0.2, 0.17], alt: -500, ragged: 0.12 },

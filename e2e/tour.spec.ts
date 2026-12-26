@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { step, useSceneClock, type GoldenPathWindow } from './harness';
+import { draw, step, stepUntil, useSceneClock, type GoldenPathWindow } from './harness';
 
 test.use({ viewport: { width: 960, height: 600 } });
 
@@ -103,4 +103,66 @@ test('on the tour the right arrow moves on to the next stop, the left arrow ends
   await page.keyboard.press('ArrowLeft');
   await expect(tour).toHaveAttribute('aria-pressed', 'false');
   await expect(title).toHaveText("Raid on Sietch Tabr; Paul's son is killed");
+});
+
+test('looking round does not stop the tour, on the ride or at a stop', async ({ page }) => {
+  await useSceneClock(page);
+  await page.goto('./?e2e#jamis-duel');
+  await draw(page, false);
+  await step(page, 4);
+  const tour = page.locator('#btn-tour');
+  const title = page.locator('.panel-title');
+  const look = () =>
+    page.evaluate(() => {
+      const { world } = (window as unknown as GoldenPathWindow).__goldenPath;
+      const [e, a] = [world.camera.position, world.controls.target];
+      const stay = Number(document.querySelector<HTMLElement>('#btn-tour')!.style.getPropertyValue('--tour-progress'));
+      return { flying: world.isFlying(), aim: [a.x, a.z], bearing: Math.atan2(e.x - a.x, e.z - a.z), stay };
+    });
+  const drag = async (by: number) => {
+    await page.mouse.move(300, 420);
+    await page.mouse.down();
+    for (let i = 1; i <= 4; i++) {
+      await page.mouse.move(300 + (by * i) / 4, 420);
+      await step(page, 0.1);
+    }
+  };
+  await page.keyboard.press(' ');
+  const first = await title.textContent();
+  await step(page, 0.8);
+
+  // On the way there: the ride goes on, and the view has been turned from it.
+  const setOff = await look();
+  await drag(160);
+  await page.mouse.up();
+  // (The camera eases into a drag.)
+  await step(page, 0.5);
+  const riding = await look();
+  expect(riding.flying).toBe(true);
+  expect(Math.hypot(riding.aim[0] - setOff.aim[0], riding.aim[1] - setOff.aim[1])).toBeGreaterThan(3);
+  expect(Math.abs(riding.bearing - setOff.bearing)).toBeGreaterThan(0.3);
+  await stepUntil(page, async () => !(await look()).flying, 12);
+  await step(page, 1);
+  const there = await look();
+  expect(there.stay).toBeGreaterThan(0);
+  expect(there.stay).toBeLessThan(0.5);
+
+  // At the stop: the stay goes on running out, and the tour then goes on by itself…
+  await drag(-160);
+  await page.mouse.up();
+  await step(page, 0.5);
+  const turned = await look();
+  expect(Math.abs(turned.bearing - there.bearing)).toBeGreaterThan(0.3);
+  expect(turned.stay).toBeGreaterThan(there.stay);
+  await expect(tour).toHaveAttribute('aria-pressed', 'true');
+  await expect(title).toHaveText(first!);
+  // …though not out of the hands of someone still looking round.
+  await drag(120);
+  await stepUntil(page, async () => (await look()).stay === 1);
+  await step(page, 2);
+  await expect(title).toHaveText(first!);
+  await page.mouse.up();
+  await step(page, 0.3);
+  await expect(title).not.toHaveText(first!);
+  await expect(tour).toHaveAttribute('aria-pressed', 'true');
 });

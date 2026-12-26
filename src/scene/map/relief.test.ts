@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EVENTS } from '../../data';
 import { MAP_CENTER, MAP_RADIUS, PLACES, RELIEF } from '../../data/arrakis';
-import { altitudeAt } from './relief';
+import { altitudeAt, openness, sunlit, weathered, type Heights } from './relief';
 
 const place = (id: string) => PLACES.find((p) => p.id === id)!;
 const at = (id: string) => altitudeAt(...place(id).at);
@@ -66,5 +66,40 @@ describe('the map of Arrakis', () => {
     }
     expect(highest).toBeLessThanOrEqual(4500);
     expect(highest).toBeGreaterThan(3500);
+  });
+
+  it('wears its rock into gullies and ledges, and leaves the stated heights as they are', () => {
+    for (const p of PLACES) if (p.alt !== undefined && !p.altNote) expect(weathered(...p.at), p.id).toBeCloseTo(at(p.id), 5);
+    let worn = 0;
+    for (let i = 0; i < 4000; i++) {
+      const u = MAP_CENTER[0] + Math.cos(i * 2.4) * MAP_RADIUS * Math.sqrt(i / 4000);
+      const v = MAP_CENTER[1] + Math.sin(i * 2.4) * MAP_RADIUS * Math.sqrt(i / 4000);
+      const h = altitudeAt(u, v);
+      const w = weathered(u, v);
+      // Only ever down, by a third at most, and only where there is rock.
+      expect(w).toBeLessThanOrEqual(h + 1e-6);
+      if (h > 260) expect(w).toBeGreaterThanOrEqual(h * 0.67 - 1e-6);
+      else expect(w).toBe(h);
+      if (w < h - 50) worn++;
+    }
+    expect(worn).toBeGreaterThan(200);
+  });
+
+  it('throws the shadow of a wall away from the sun, as long as it is high', () => {
+    const n = 64;
+    const land: Heights = { n, cell: 2, y: new Float32Array(n * n) };
+    for (let r = 0; r < n; r++) land.y[r * n + 20] = 10;
+    const lit = sunlit(land, 0, 0.5, 0.5);
+    const row = (c: number) => lit[32 * n + c];
+    // Sun from the left, half as high as it is far: a wall ten high shades twenty, which is ten points.
+    expect(row(10)).toBe(1);
+    expect(row(20)).toBe(1);
+    expect(row(22)).toBe(0);
+    expect(row(28)).toBe(0);
+    expect(row(32)).toBe(1);
+    // And its foot sees less of the sky than the open ground does.
+    const open = openness(land, 3, 10);
+    expect(open[32 * n + 21]).toBeLessThan(open[32 * n + 45]);
+    expect(open[32 * n + 45]).toBe(1);
   });
 });

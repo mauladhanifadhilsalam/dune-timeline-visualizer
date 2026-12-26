@@ -1,229 +1,24 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import { MAP_CENTER, MAP_RADIUS, PLACES, type Place, type PlaceKind } from '../../data/arrakis';
-import { rng } from '../noise';
-import { altitudeAt, ergAt } from './relief';
+import { MAP_CENTER, PLACES, type Place, type PlaceKind } from '../../data/arrakis';
+import { air, setAir } from '../air';
+import { createCelestial } from '../desert';
+import { haloTexture } from '../halo';
+import { SKIES } from '../skies';
+import { MAP_SUN, SCALE, buildGround, surveyLand, type Land } from './ground';
+import { buildSites } from './sites';
 
-/** World units per unit of the polar map (the radius of its 60° line, some 840 km). */
-const SCALE = 1000;
-/** World units per metre of height: about twelve times what the map's own scale would give. */
-const HEIGHT = 0.014;
-const R = MAP_RADIUS * SCALE;
 const [CU, CV] = MAP_CENTER;
-/** Whether a point of the polar map is on the model, `pad` map units beyond its rim allowed. */
-const onModel = (u: number, v: number, pad = 0) => Math.hypot(u - CU, v - CV) < MAP_RADIUS + pad;
-const SEGMENTS = 256;
-/** How far below the Bled the model's plinth goes, in world units. */
-const BASE = -90;
 
-/** Where a point of the polar map lies in the model, on the ground. */
-function toWorld(u: number, v: number, out = new THREE.Vector3()): THREE.Vector3 {
-  return out.set(u * SCALE, altitudeAt(u, v) * HEIGHT, -v * SCALE);
-}
-
-const COLORS = {
-  uSalt: '#d6cdbd',
-  uSand: '#c79e68',
-  uFlat: '#b8a07f',
-  uDune: '#d49752',
-  uOchre: '#ad7142',
-  uRust: '#7b4830',
-  uBasalt: '#4d3a32',
-  uStone: '#b6a998',
-  uLine: '#3a281e',
-  uGrid: '#f2cd8a',
-};
-
-function buildTerrain(): THREE.Mesh {
-  const geo = new THREE.PlaneGeometry(2 * R, 2 * R, SEGMENTS, SEGMENTS);
-  geo.rotateX(-Math.PI / 2).translate(CU * SCALE, 0, -CV * SCALE);
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  const alt = new Float32Array(pos.count);
-  const erg = new Float32Array(pos.count);
-  for (let i = 0; i < pos.count; i++) {
-    const u = pos.getX(i) / SCALE;
-    const v = -pos.getZ(i) / SCALE;
-    // Beyond the rim nothing is drawn, so there is nothing to work out.
-    if (!onModel(u, v, 0.03)) continue;
-    alt[i] = altitudeAt(u, v);
-    erg[i] = ergAt(u, v);
-    pos.setY(i, alt[i] * HEIGHT);
-  }
-  geo.setAttribute('aAlt', new THREE.BufferAttribute(alt, 1));
-  geo.setAttribute('aErg', new THREE.BufferAttribute(erg, 1));
-  geo.computeVertexNormals();
-
-  const obs = PLACES.find((p) => p.id === 'observatory-mt')!.at;
-  const uniforms: Record<string, THREE.IUniform> = {
-    uRadius: { value: MAP_RADIUS },
-    uCenter: { value: new THREE.Vector2(CU, CV) },
-    // The zero meridian runs through Observatory Mountain.
-    uZero: { value: Math.atan2(obs[0], obs[1]) },
-  };
-  for (const [k, c] of Object.entries(COLORS)) uniforms[k] = { value: new THREE.Color(c) };
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.93, metalness: 0 });
-  mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        attribute float aAlt;
-        attribute float aErg;
-        varying float vAlt;
-        varying float vErg;
-        varying vec2 vMap;`,
-      )
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vAlt = aAlt;
-        vErg = aErg;
-        vMap = vec2(position.x, -position.z) / ${SCALE.toFixed(1)};`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        varying float vAlt;
-        varying float vErg;
-        varying vec2 vMap;
-        uniform float uRadius;
-        uniform vec2 uCenter;
-        uniform float uZero;
-        uniform vec3 uSalt, uSand, uFlat, uDune, uOchre, uRust, uBasalt, uStone, uLine, uGrid;
-        // 1 on the lines where x is a whole number, a pixel or so wide whatever the zoom.
-        float lines(float x, float w) {
-          return 1.0 - smoothstep(0.0, w * 1.2, abs(fract(x + 0.5) - 0.5));
-        }`,
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        {
-          float r = length(vMap);
-          float edge = length(vMap - uCenter);
-          if (edge > uRadius) discard;
-          // Tinted by height, like a printed relief map: salt flats, sand, ochre and rust rock,
-          // dark basalt in the high wall, pale stone on the summits.
-          vec3 c = mix(uSalt, uSand, smoothstep(-450.0, -40.0, vAlt));
-          // The open desert mottled as it rolls, the Great Flat's rock a little greyer and paler.
-          c *= 0.95 + 0.09 * smoothstep(0.0, 60.0, vAlt);
-          c = mix(c, uFlat, smoothstep(70.0, 110.0, vAlt) * (1.0 - smoothstep(260.0, 420.0, vAlt)) * 0.4);
-          c = mix(c, uOchre, smoothstep(250.0, 1300.0, vAlt));
-          c = mix(c, uRust, smoothstep(1300.0, 2900.0, vAlt));
-          c = mix(c, uBasalt, smoothstep(2900.0, 4600.0, vAlt));
-          c = mix(c, uStone, smoothstep(5600.0, 7800.0, vAlt));
-          // Seas of dunes, as long ripples across the wind.
-          float ripple = sin(dot(vMap, vec2(0.8, 0.6)) * 430.0 + sin(vMap.y * 55.0 + vMap.x * 21.0) * 2.5);
-          c = mix(c, uDune * (0.88 + 0.12 * ripple), vErg * 0.85);
-          // The polar cap.
-          c = mix(c, vec3(0.9, 0.89, 0.86), 1.0 - smoothstep(0.018, 0.035, r));
-          // Contours every 500 m, every 2000 m bolder; none at the Bled itself, which only wanders.
-          float k = vAlt / 500.0;
-          float contour = max(lines(k, fwidth(k)) * 0.22, lines(k / 4.0, fwidth(k / 4.0)) * 0.42);
-          // Nor on flat ground that happens to lie at a contour's height, like the Polar Sink's floor.
-          c = mix(c, uLine, contour * smoothstep(120.0, 260.0, abs(vAlt)) * smoothstep(0.5, 4.0, fwidth(vAlt)));
-          // The graticule: latitude every ten degrees (the 60° line bolder), meridians every thirty
-          // from the zero. Each angle is measured from two sides so neither seam draws a line.
-          float lat = lines(r * 3.0, fwidth(r * 3.0)) * smoothstep(0.04, 0.08, r);
-          float a1 = (atan(vMap.x, vMap.y) - uZero) / (PI / 6.0);
-          float a2 = (atan(-vMap.x, -vMap.y) - uZero) / (PI / 6.0);
-          float meridian = lines(a1, min(fwidth(a1), fwidth(a2))) * smoothstep(0.1, 0.2, r);
-          float sixty = 1.0 - smoothstep(0.0, fwidth(r) * 2.5, abs(r - 1.0));
-          c = mix(c, uGrid, max(max(lat, meridian) * 0.32, sixty * 0.55));
-          // A little darker toward the rim, as a model's edge catches less light.
-          c *= 1.0 - 0.18 * smoothstep(uRadius * 0.93, uRadius, edge);
-          diffuseColor.rgb = c;
-        }`,
-      );
-  };
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'arrakis-relief';
-  return mesh;
-}
-
-/** The model's plinth: a wall round the rim down to a base, and a gold line along its edge. */
-function buildPlinth(): THREE.Group {
-  const n = 512;
-  const pos = new Float32Array((n + 1) * 6);
-  const rim: THREE.Vector3[] = [];
-  for (let i = 0; i <= n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const p = toWorld(CU + Math.cos(a) * MAP_RADIUS, CV + Math.sin(a) * MAP_RADIUS);
-    rim.push(p.clone().setY(p.y + 0.6));
-    pos.set([p.x, p.y, p.z, p.x, BASE, p.z], i * 6);
-  }
-  const index: number[] = [];
-  for (let i = 0; i < n; i++) {
-    const a = i * 2;
-    index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-  }
-  const wallGeo = new THREE.BufferGeometry();
-  wallGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  wallGeo.setIndex(index);
-  wallGeo.computeVertexNormals();
-  const stone = new THREE.MeshStandardMaterial({ color: '#2c211b', roughness: 1, side: THREE.DoubleSide });
-  const base = new THREE.Mesh(new THREE.CircleGeometry(R, 128).rotateX(-Math.PI / 2), stone);
-  base.position.set(CU * SCALE, BASE, -CV * SCALE);
-  const edge = new THREE.LineLoop(
-    new THREE.BufferGeometry().setFromPoints(rim),
-    new THREE.LineBasicMaterial({ color: '#c9a15c', transparent: true, opacity: 0.8 }),
-  );
-  return new THREE.Group().add(new THREE.Mesh(wallGeo, stone), base, edge);
-}
-
-/** Small markers on the model, by kind: a city's roofs, a sietch's dark mouth, a village. */
-function buildMarkers(): THREE.Group {
-  const g = new THREE.Group();
-  const ball = new THREE.SphereGeometry(1, 12, 8);
-  const mats: Partial<Record<PlaceKind, THREE.Material>> = {
-    sietch: new THREE.MeshStandardMaterial({ color: '#21150f', roughness: 0.8 }),
-    cave: new THREE.MeshStandardMaterial({ color: '#21150f', roughness: 0.8 }),
-    village: new THREE.MeshStandardMaterial({ color: '#d9b467', roughness: 0.6 }),
-    shrine: new THREE.MeshStandardMaterial({ color: '#efe3c8', roughness: 0.6 }),
-  };
-  const roofs = new THREE.MeshStandardMaterial({ color: '#ddd0b8', roughness: 0.85 });
-  const rand = rng(8840);
-  for (const p of PLACES) {
-    const at = toWorld(p.at[0], p.at[1]);
-    if (p.kind === 'city') {
-      for (let i = 0; i < 11; i++) {
-        const a = rand() * Math.PI * 2;
-        const r = Math.sqrt(rand()) * 20;
-        const h = 4 + rand() * 12;
-        const box = new THREE.Mesh(new THREE.BoxGeometry(5 + rand() * 6, h, 5 + rand() * 6), roofs);
-        box.position.set(at.x + Math.cos(a) * r, at.y + h / 2, at.z + Math.sin(a) * r);
-        g.add(box);
-      }
-    } else if (p.kind === 'shrine') {
-      const spire = new THREE.Mesh(new THREE.ConeGeometry(3.2, 13, 6), mats.shrine);
-      spire.position.copy(at).setY(at.y + 6.5);
-      g.add(spire);
-    } else if (mats[p.kind]) {
-      const m = new THREE.Mesh(ball, mats[p.kind]);
-      m.scale.setScalar(p.kind === 'village' ? 5 : 6);
-      m.position.copy(at).setY(at.y + 2);
-      g.add(m);
-    }
-  }
-  return g;
-}
-
-/** A dim, warm pool of light behind the model, falling off to the page's own dark. */
-function backdrop(): THREE.Texture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const g = c.getContext('2d')!;
-  const grad = g.createRadialGradient(128, 110, 10, 128, 128, 190);
-  grad.addColorStop(0, '#33242c');
-  grad.addColorStop(1, '#0d0a12');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 256, 256);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
+/** A great worm crosses the open desert now and then: where it goes under and comes out, in map units. */
+const WORMS: [number, number, number, number][] = [
+  [-1.62, 0.86, -0.86, 1.2],
+  [-0.68, -0.42, -1.42, -0.2],
+  [0.36, 0.12, 0.86, 0.02],
+];
+/** How fast (world units a second), and how long the sand lies still between them (seconds). */
+const WORM_PACE = 15;
+const WORM_REST = 6;
 
 const PRIORITY: Record<PlaceKind, number> = {
   city: 1000,
@@ -282,37 +77,76 @@ export interface ArrakisMapOptions {
 }
 
 /**
- * A relief model of Arrakis's north polar regions after the map in *Dune*: the Shield Wall round
- * the Imperial Basin, Arrakeen at its rim, the Polar Sink, the false walls and the open erg, with
- * every place the book names. Its own scene, shown in place of the timeline's.
+ * Arrakis's north polar regions from high in the air at dusk, after the map in *Dune*: the Shield
+ * Wall round the Imperial Basin, Arrakeen at its rim, the Polar Sink, the false walls and the open
+ * erg, with every place the book names. Its own scene, shown in place of the timeline's, under the
+ * same sky.
  */
 export class ArrakisMap {
   readonly scene = new THREE.Scene();
   private readonly labels: MapLabel[] = [];
-  private readonly marker: THREE.Group;
+  private readonly land: Land = surveyLand();
+  private readonly fog = new THREE.FogExp2(SKIES.dusk.fog.getHex(), 0.0001);
+  private readonly celestial = createCelestial();
+  private readonly worm: ReturnType<typeof buildGround>['worm'];
+  private readonly marker = new THREE.Group();
+  private readonly ring: THREE.Mesh;
+  /** The timeline's own air, while the map's is in its place. */
+  private kept: { [k in keyof typeof air]?: THREE.Color | THREE.Vector3 } | null = null;
+  /** How wide the ring round the chosen place is. */
+  private around = 1;
   private selected: string | null = null;
   private frame = 0;
   private readonly v = new THREE.Vector3();
 
   constructor(private readonly o: ArrakisMapOptions) {
-    this.scene.background = backdrop();
-    // Lit from the north-west of the page, as relief maps are, with a cool fill opposite.
-    const sun = new THREE.DirectionalLight('#fff1dc', 2.3);
-    sun.position.set(-1, 1.25, -0.9).multiplyScalar(4000);
-    const fill = new THREE.DirectionalLight('#8fa0d8', 0.35);
-    fill.position.set(1, 0.6, 1).multiplyScalar(4000);
-    this.scene.add(new THREE.HemisphereLight('#f2e6d2', '#3a2a22', 0.75), sun, fill);
-    this.scene.add(buildTerrain(), buildPlinth(), buildMarkers());
+    const { hemiSky, hemiGround } = SKIES.dusk;
+    this.scene.fog = this.fog;
+    const light = new THREE.DirectionalLight('#ffcb9c', 5);
+    light.position.copy(MAP_SUN).multiplyScalar(4000);
+    this.scene.add(new THREE.HemisphereLight(hemiSky, hemiGround, 1.9), light, this.celestial);
+    const ground = buildGround(this.land);
+    this.worm = ground.worm;
+    this.scene.add(ground.group, buildSites(this.land).group);
 
-    // A ring and a beam that stand at the chosen place.
-    const gold = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffcf7a').multiplyScalar(1.4), side: THREE.DoubleSide });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(26, 31, 48).rotateX(-Math.PI / 2), gold);
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 70, 8).translate(0, 35, 0), gold);
-    this.marker = new THREE.Group().add(ring, beam);
+    // A ring on the ground and a beam of light stand at the chosen place, as an event's light does on the path.
+    const gold = new THREE.Color('#ffcf7a');
+    this.ring = new THREE.Mesh(
+      new THREE.RingGeometry(33.6, 35, 96).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: gold.clone().multiplyScalar(1.15), transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide, fog: false }),
+    );
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.7, 0.7, 150, 8, 12, true).translate(0, 75, 0),
+      new THREE.MeshBasicMaterial({ color: gold.clone().multiplyScalar(0.9), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
+    );
+    const up = beam.geometry.attributes.position;
+    beam.geometry.setAttribute('color', new THREE.BufferAttribute(Float32Array.from({ length: up.count * 3 }, (_, i) => (1 - up.getY(Math.floor(i / 3)) / 150) ** 1.6), 3));
+    const pool = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture(), color: gold.clone().multiplyScalar(0.12), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    pool.scale.setScalar(80);
+    this.marker.add(this.ring, beam, pool);
     this.marker.visible = false;
     this.scene.add(this.marker);
 
     for (const place of PLACES) this.addLabel(place);
+  }
+
+  /** Bring the map's own dusk into the air everything shares, or give the timeline its own back. */
+  light(on: boolean): void {
+    if (on === (this.kept !== null)) return;
+    const shared = Object.entries(air).filter(([, u]) => u.value instanceof THREE.Color || u.value instanceof THREE.Vector3) as [keyof typeof air, { value: THREE.Color & THREE.Vector3 }][];
+    if (on) {
+      this.kept = Object.fromEntries(shared.map(([k, u]) => [k, u.value.clone()]));
+      setAir(SKIES.dusk);
+      air.uSunDir.value.copy(MAP_SUN);
+    } else {
+      for (const [k, u] of shared) u.value.copy(this.kept![k] as THREE.Color & THREE.Vector3);
+      this.kept = null;
+    }
+  }
+
+  /** Where a place is, on the ground. */
+  private spot([u, v]: [number, number], out = new THREE.Vector3()): THREE.Vector3 {
+    return out.set(u * SCALE, this.land.at(u * SCALE, -v * SCALE), -v * SCALE);
   }
 
   private addLabel(place: Place): void {
@@ -338,52 +172,76 @@ export class ArrakisMap {
     const obj = new CSS2DObject(el);
     const region = place.kind === 'region' || place.kind === 'pointer';
     obj.center.set(0.5, region ? 0.5 : 1);
-    toWorld(place.at[0], place.at[1], obj.position);
-    obj.position.y += region ? 4 : place.kind === 'city' ? 26 : 12;
+    this.spot(place.at, obj.position);
+    obj.position.y += region ? 4 : place.id === 'arrakeen' ? 48 : place.kind === 'city' || place.kind === 'sietch' || place.kind === 'shrine' ? 20 : 13;
     this.scene.add(obj);
     this.labels.push({ place, obj, el, w: 0, h: 0, shown: false });
   }
 
-  /** Height of the model's ground under a point, for keeping the camera above it. */
-  groundAt = (x: number, z: number): number => {
-    const u = x / SCALE;
-    const v = -z / SCALE;
-    return onModel(u, v) ? altitudeAt(u, v) * HEIGHT : BASE;
-  };
+  /** Height of the ground under a point, for keeping the camera above it. */
+  groundAt = (x: number, z: number): number => this.land.at(x, z);
 
   /** Mark a place (or none) with the ring and beam, and keep its name showing. */
   select(id: string | null): void {
     this.selected = id;
     const p = PLACES.find((x) => x.id === id);
     this.marker.visible = !!p;
-    if (p) toWorld(p.at[0], p.at[1], this.marker.position);
+    if (!p) return;
+    this.spot(p.at, this.marker.position);
+    this.around = p.kind === 'city' ? 1.4 : 1;
+    this.ring.scale.setScalar(this.around);
+  }
+
+  /** How many times further back the camera stands on a portrait screen, whose view is narrow. */
+  private back(aspect: number): number {
+    return aspect < 1 ? Math.min(1 / aspect, 2.2) : 1;
   }
 
   /**
-   * Where the camera stands to see the whole model, or one place up close. A portrait screen's
-   * view is narrow, so it stands further back.
+   * Where the camera stands to see the whole model, or one place up close.
    */
   pose(id: string | null, aspect: number): { eye: THREE.Vector3; target: THREE.Vector3 } {
-    const k = aspect < 1 ? Math.min(1 / aspect, 2.2) : 1;
+    const k = this.back(aspect);
     const p = PLACES.find((x) => x.id === id);
     if (!p) {
       const target = new THREE.Vector3(CU * SCALE, 0, -CV * SCALE);
-      return { target, eye: target.clone().add(new THREE.Vector3(0, 2700, 1650).multiplyScalar(k)) };
+      return { target, eye: target.clone().add(new THREE.Vector3(0, 2480, 1720).multiplyScalar(k)) };
     }
-    const target = toWorld(p.at[0], p.at[1]);
-    return { target, eye: target.clone().add(new THREE.Vector3(0, 560, 640).multiplyScalar(k)) };
+    const target = this.spot(p.at);
+    return { target, eye: target.clone().add(new THREE.Vector3(0, 400, 560).multiplyScalar(k)) };
+  }
+
+  /** What moves: dust on the wind, a worm under the sand, the ring round the chosen place. `time` in seconds; it stands still for who wants no motion. */
+  tick(time: number): void {
+    air.uAirTime.value = time;
+    this.ring.scale.setScalar(this.around * (1 + 0.05 * Math.sin(time * 1.8)));
+    let t = time + 4;
+    const long = WORMS.map(([a, b, c, d]) => (Math.hypot(c - a, d - b) * SCALE) / WORM_PACE);
+    t %= long.reduce((n, l) => n + l + WORM_REST, 0);
+    let i = 0;
+    while (t > long[i] + WORM_REST) t -= long[i++] + WORM_REST;
+    const [a, b, c, d] = WORMS[i];
+    const k = Math.min(t / long[i], 1);
+    const run = Math.hypot(c - a, d - b);
+    this.worm.at.set((a + (c - a) * k) * SCALE, -(b + (d - b) * k) * SCALE, (c - a) / run, -(d - b) / run);
+    this.worm.up.value = Math.min(t / 3, (long[i] - t) / 4, 1) > 0 ? Math.min(t / 3, (long[i] - t) / 4, 1) : 0;
   }
 
   /**
    * Show the names that fit, most important first, never one over another or under the page's
    * panels (`blocked`, screen rects [x0, y0, x1, y1]).
    */
-  update(camera: THREE.PerspectiveCamera, width: number, height: number, blocked: number[]): void {
+  update(camera: THREE.PerspectiveCamera, focus: THREE.Vector3, width: number, height: number, blocked: number[]): void {
+    this.celestial.position.copy(camera.position);
+    // The nearer the view, the nearer the haze: a thin veil over what lies beyond the middle of it.
+    this.fog.density = 0.17 / Math.max(camera.position.distanceTo(focus), 300);
     if (this.frame++ % 2) return;
     const placed = [...blocked];
+    // (Seen from that much further back, names are shown from that much further off.)
+    const back = this.back(width / height);
     const cands: { l: MapLabel; pri: number; x: number; y: number }[] = [];
     for (const l of this.labels) {
-      const d = l.obj.position.distanceTo(camera.position);
+      const d = l.obj.position.distanceTo(camera.position) / back;
       const chosen = l.place.id === this.selected;
       const v = this.v.copy(l.obj.position).project(camera);
       if ((!chosen && d > RANGE[l.place.kind]) || v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) {
