@@ -70,6 +70,8 @@ export interface TimelineEvent {
   shift?: boolean;
   /** Only the end of the span moves with the reckoning. */
   shiftEnd?: boolean;
+  /** One line from the book, for a moment that has one worth it. Short: the novels are in copyright. */
+  quote?: { text: string; by: string };
   /** Remark about the date itself, shown beside it. */
   dateNote?: string;
   /** Where it happens, by place on the map of Arrakis (data/arrakis.ts), when the book says. */

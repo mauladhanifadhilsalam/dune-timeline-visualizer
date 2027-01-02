@@ -8,6 +8,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { FOG_COLOR, duneHeight } from './desert';
 import { FOV } from './framing';
 import { PATH_HALF_X } from './path';
+import { Warmup } from './warm';
 
 const easeInOutCubic = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const easeOutCubic = (x: number) => 1 - Math.pow(1 - x, 3);
@@ -61,24 +62,40 @@ export class World {
   readonly labelRenderer: CSS2DRenderer;
   readonly controls: OrbitControls;
   private readonly composer: EffectComposer;
+  private readonly warmup: Warmup;
   private readonly bloom: UnrealBloomPass;
   private readonly fog: THREE.FogExp2;
   private flight: Flight | null = null;
   /** How fast the eye is being flown, in units a second; zero when no flight is moving it. */
   readonly velocity = new THREE.Vector3();
   private readonly eyeBefore = new THREE.Vector3();
+  private resolution = 1;
   private readonly viewOffset = new THREE.Vector2();
   private readonly viewOffsetTarget = new THREE.Vector2();
   width = 1;
   height = 1;
-  /** Fires when the user grabs the camera, so tours and flights can yield. */
-  onUserInteract: () => void = () => {};
+  /**
+   * Whether a flight goes on when the user takes hold of the camera: they look round from it as it
+   * goes, as on the guided tour. Otherwise it yields to them where it is.
+   */
+  fliesOn = false;
+  /** Whether the user has hold of the camera right now. */
+  held = false;
+  /** How far they have turned (radians) and drawn in or back (a factor) from the flight under way; null if they have not. */
+  private look: { theta: number; phi: number; reach: number } | null = null;
+  private readonly from = new THREE.Vector3();
+  private readonly seen = new THREE.Spherical();
+  private readonly turned = new THREE.Spherical();
 
   constructor(private readonly container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    // (Without smoothing of its own: all that is drawn straight onto it is the finished picture, one
+    // sheet with no edges in it, and smoothing that costs four times the memory for nothing.)
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.className = 'gl';
     container.appendChild(this.renderer.domElement);
 
@@ -105,9 +122,11 @@ export class World {
     this.controls.zoomToCursor = true;
     this.controls.target.set(0, 0, 0);
     this.controls.addEventListener('start', () => {
-      this.flight = null;
-      this.onUserInteract();
+      this.held = true;
+      if (!this.fliesOn) this.flight = null;
+      else if (this.flight) this.look ??= { theta: 0, phi: 0, reach: 1 };
     });
+    this.controls.addEventListener('end', () => (this.held = false));
 
     this.composer = new EffectComposer(this.renderer);
     this.renderPass = new RenderPass(this.scene, this.camera);
@@ -115,6 +134,7 @@ export class World {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.6, 0.45, 0.96);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    this.warmup = new Warmup(this.renderer, this.camera);
 
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
@@ -124,18 +144,27 @@ export class World {
     return this.renderer.getPixelRatio();
   }
 
+  /** Draw at a share of the screen's resolution, on a machine that cannot keep up at all of it. */
+  setResolution(share: number): void {
+    this.resolution = share;
+    this.resize();
+  }
+
   resize(): void {
     const w = Math.max(this.container.clientWidth, 1);
     const h = Math.max(this.container.clientHeight, 1);
     this.width = w;
     this.height = h;
     // Bloom is fill-rate heavy; cap the ratio on small/high-density screens.
-    const pr = Math.min(window.devicePixelRatio || 1, w < 800 ? 1.5 : 2);
+    const pr = Math.min(window.devicePixelRatio || 1, w < 800 ? 1.5 : 2) * this.resolution;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h);
     this.composer.setPixelRatio(pr);
     this.composer.setSize(w, h);
-    this.bloom.resolution.set(w, h);
+    // The glow is all blur: worked out at the page's own size it looks the same on a screen with more
+    // pixels than that, for a fraction of the work, and is as wide on one screen as on another.
+    const glow = Math.min(pr, 1);
+    this.bloom.setSize(w * glow, h * glow);
     this.labelRenderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.applyViewOffset();
@@ -173,6 +202,16 @@ export class World {
     this.renderPass.scene = scene;
   }
 
+  /** Have the shaders of what is shown built ahead: what is in view, then the rest; or `all` of it first. */
+  prepare(all: boolean): void {
+    this.warmup.start(this.shown, this.composer.readBuffer, all);
+  }
+
+  /** Whether the scene can be drawn without the page standing still while shaders are built. Ask once a frame. */
+  ready(now: number): boolean {
+    return this.warmup.ready(now);
+  }
+
   /** The haze the distance fades into, which is also the backdrop behind everything. */
   setFogColor(c: THREE.Color): void {
     this.fog.color.copy(c);
@@ -207,6 +246,7 @@ export class World {
     const fromTarget = this.controls.target.clone();
     const dist = Math.max(fromTarget.distanceTo(toTarget), fromEye.distanceTo(toEye));
     const long = dist > LONG_HOP;
+    this.look = null;
     this.flight = {
       fromEye,
       fromTarget,
@@ -227,6 +267,7 @@ export class World {
    * from a flight still in the air.
    */
   flyAlong(sample: RouteSampler, duration: number, done?: () => void, lead = 0): void {
+    this.look = null;
     this.flight = {
       sample,
       fromEye: this.camera.position.clone(),
@@ -265,6 +306,7 @@ export class World {
         this.camera.position.lerpVectors(f.fromEye, f.toEye, k);
         this.camera.position.y += Math.sin(Math.PI * k) * f.arc;
       }
+      this.lookRound();
       if (f.t >= 1) {
         this.flight = null;
         f.done?.();
@@ -272,7 +314,15 @@ export class World {
     }
     if (f && dt > 0) this.velocity.copy(this.camera.position).sub(this.eyeBefore).divideScalar(dt);
     else this.velocity.set(0, 0, 0);
-    this.controls.update();
+    this.view(this.seen);
+    this.controls.update(dt);
+    if (f && this.look) {
+      // What they did this frame, to be carried on into the next, which the flight places afresh.
+      this.view(this.turned);
+      this.look.theta += this.turned.theta - this.seen.theta;
+      this.look.phi += this.turned.phi - this.seen.phi;
+      this.look.reach *= this.turned.radius / this.seen.radius;
+    }
 
     // Never under the sand.
     const ground = this.groundAt(this.camera.position.x, this.camera.position.z) + 3;
@@ -290,6 +340,22 @@ export class World {
       this.viewOffset.copy(this.viewOffsetTarget);
       this.applyViewOffset();
     }
+  }
+
+  /** Where the eye is about what it looks at. */
+  private view(out: THREE.Spherical): THREE.Spherical {
+    return out.setFromVector3(this.from.copy(this.camera.position).sub(this.controls.target));
+  }
+
+  /** Turn the flight's own view by as much as the user has turned from it. */
+  private lookRound(): void {
+    if (!this.look) return;
+    const c = this.controls;
+    const v = this.view(this.seen);
+    v.theta += this.look.theta;
+    v.phi = THREE.MathUtils.clamp(v.phi + this.look.phi, 0.05, c.maxPolarAngle);
+    v.radius = THREE.MathUtils.clamp(v.radius * this.look.reach, c.minDistance, c.maxDistance);
+    this.camera.position.setFromSpherical(v).add(c.target);
   }
 
   render(): void {

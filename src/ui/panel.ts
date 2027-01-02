@@ -10,6 +10,8 @@ import {
   formatRange,
 } from '../timeline/format';
 import { PLACES, type Place, type PlaceKind } from '../data/arrakis';
+import { THREADS, ideaOf } from '../data/ideas';
+import type { NovelId } from '../data/types';
 import { h } from './dom';
 
 export interface PanelHandlers {
@@ -19,6 +21,8 @@ export interface PanelHandlers {
   onResize: () => void;
   /** A place on the map of Arrakis was chosen from the card. */
   onPlace: (id: string) => void;
+  /** What a novel asks, from the card's own mark of the book. */
+  onNovel: (id: NovelId) => void;
   /** Leave the map for the timeline. */
   onLeaveMap: () => void;
   /** The whole map, from one place on it. */
@@ -39,6 +43,7 @@ const KIND_LABEL: Record<PlaceKind, string> = {
   depression: 'Depression',
   region: 'Region',
   pole: 'Pole',
+  line: 'Line on the map',
   pointer: 'Beyond the map',
 };
 
@@ -128,6 +133,18 @@ export class Panel {
     return bar;
   }
 
+  /**
+   * Bring the reading at the foot of the card into view, for someone on the tour who has had time
+   * for what is above it. Not if it is in view already, or they have moved the card themselves.
+   */
+  showReading(smooth: boolean): void {
+    const idea = this.root.querySelector('.panel-idea');
+    const nav = this.root.querySelector('.panel-nav');
+    if (!idea || !nav || this.collapsed || this.root.scrollTop > 2) return;
+    const under = idea.getBoundingClientRect().bottom + 10 - nav.getBoundingClientRect().top;
+    if (under > 0) this.root.scrollTo({ top: under, behavior: smooth ? 'smooth' : 'auto' });
+  }
+
   get isOpen(): boolean {
     return !this.root.hidden;
   }
@@ -141,6 +158,8 @@ export class Panel {
     const era = res.eras[ev.eraIndex];
     const novel = res.novels.find((n) => n.id === ev.novel);
     const conflicts = res.contradictions.filter((c) => c.a === ev.id || c.b === ev.id);
+    const idea = ideaOf(ev.id);
+    const onward = idea?.next ? res.byId.get(idea.next) : undefined;
 
     const closeBtn = h(
       'button',
@@ -184,17 +203,48 @@ export class Panel {
         { class: 'panel-chips' },
         novel
           ? h(
-              'span',
-              { class: 'chip chip-novel', style: `--c:${NOVEL_COLOR[novel.id]}` },
+              'button',
+              {
+                type: 'button',
+                class: 'chip chip-novel',
+                style: `--c:${NOVEL_COLOR[novel.id]}`,
+                title: 'What this novel asks',
+                onclick: () => this.handlers.onNovel(novel.id),
+              },
               h('span', { class: 'swatch' }),
               `${novel.title} (${novel.published})`,
+              h('span', { class: 'chip-more' }, 'what it asks ›'),
             )
           : null,
         h('span', { class: `chip chip-mode mode-${ev.mode}`, title: MODE_BLURB[ev.mode] }, MODE_LABEL[ev.mode]),
         h('span', { class: 'chip' }, `${CATEGORY_GLYPH[ev.category]} ${CATEGORY_LABEL[ev.category]}`),
       ),
       ev.via ? h('p', { class: 'panel-via' }, h('span', { class: 'muted' }, 'Told by: '), ev.via) : null,
+      ev.quote
+        ? h(
+            'figure',
+            { class: 'panel-quote' },
+            h('blockquote', null, `“${ev.quote.text}”`),
+            h('figcaption', null, `${ev.quote.by}${novel ? `, ${novel.title}` : ''}`),
+          )
+        : null,
       h('p', { class: 'panel-summary' }, ev.summary),
+      idea
+        ? h(
+            'section',
+            { class: 'panel-idea' },
+            h(
+              'h3',
+              { title: THREADS[idea.thread].asks },
+              h('b', null, THREADS[idea.thread].name),
+              h('span', null, `a reading · ${idea.nth} of ${idea.of}`),
+            ),
+            h('p', null, idea.text),
+            onward
+              ? h('button', { class: 'link-btn', onclick: () => this.handlers.onSelect(onward.id) }, `Follow it to: ${onward.title} →`)
+              : null,
+          )
+        : null,
       ev.people?.length
         ? h(
             'div',

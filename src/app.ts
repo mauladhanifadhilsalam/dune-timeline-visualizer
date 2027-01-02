@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { CONTRADICTIONS, ERAS, EVENTS, LIFELINES, NOVELS } from './data';
 import type { Category, Certainty, Mode, NovelId, Reckoning } from './data/types';
 import { createDesert } from './scene/desert';
-import { defaultEye, eventDistance } from './scene/framing';
+import { FOV, defaultEye, eventDistance, slideAside, viewHeading } from './scene/framing';
+import { Pace } from './scene/pace';
 import { SkyLight } from './scene/skies';
 import { ArrakisMap } from './scene/map/arrakis-map';
 import { PLACES } from './data/arrakis';
@@ -15,12 +16,16 @@ import { resolve, type Resolved, type ResolvedEvent } from './timeline/model';
 import { blendPlacement, placementFrom, type Placement } from './timeline/placement';
 import { invertScale, type Scale } from './timeline/scale';
 import { $, h } from './ui/dom';
+import { graphicsOf, type Drawing } from './ui/graphics';
 import { renderAbout, renderIndex } from './ui/dialogs';
 import { PRIMER } from './data/primer';
 import { primerSections } from './ui/primer';
 import { Panel } from './ui/panel';
 import { Scrubber } from './ui/scrubber';
+import { Threshold } from './ui/threshold';
+import { THRESHOLDS, ideaOf } from './data/ideas';
 import { Search } from './ui/search';
+import { readingFrom, tourStaySeconds } from './tour';
 
 type ScaleMode = 'story' | 'true';
 
@@ -63,7 +68,8 @@ function webglAvailable(): boolean {
 
 export function createApp(): void {
   const intro = $('#intro');
-  if (!webglAvailable()) {
+  const drawable = webglAvailable();
+  if (!drawable) {
     const err = $('#intro-error');
     err.textContent =
       'This browser cannot start WebGL, so the 3D path cannot be drawn. The Index below still lists every event.';
@@ -99,12 +105,14 @@ export function createApp(): void {
       state.categories.has(e.category)
     );
   };
+  // Until the scene exists (or if it never can), picking from a dialog just closes it.
+  let pick: (id: string) => void = () => {};
+  let ask: (id: NovelId) => void = () => {};
+  let drawn: () => Drawing | null = () => null;
   const openAbout = () => {
-    renderAbout(aboutDlg, res, () => aboutDlg.close());
+    renderAbout(aboutDlg, res, () => aboutDlg.close(), { event: (id) => pick(id), novel: (id) => ask(id) }, drawn());
     aboutDlg.showModal();
   };
-  // Until the scene exists (or if it never can), picking from the index just closes it.
-  let pick: (id: string) => void = () => {};
   const openIndex = () => {
     renderIndex(indexDlg, res, isVisible, (id) => pick(id), () => indexDlg.close());
     indexDlg.showModal();
@@ -117,10 +125,11 @@ export function createApp(): void {
   $('#btn-about').addEventListener('click', openAbout);
   $('#btn-index').addEventListener('click', openIndex);
 
-  if (!webglAvailable()) return;
+  if (!drawable) return;
 
   // ── Scene ─────────────────────────────────────────────────────────────────────────────────
-  const world = new World($('#stage'));
+  const stage = $('#stage');
+  const world = new World(stage);
   const path = new GoldenPath();
   const pathMesh = createPathMesh(path);
   const desert = createDesert(path);
@@ -135,7 +144,8 @@ export function createApp(): void {
   world.scene.add(props.group);
   const skyLight = new SkyLight();
   // The browser tests' window into the scene: `?e2e` only, nothing else reads it.
-  if (new URLSearchParams(location.search).has('e2e')) Object.assign(window, { __goldenPath: { world, props, layer, res } });
+  const watched = new URLSearchParams(location.search).has('e2e');
+  if (watched) Object.assign(window, { __goldenPath: { world, props, layer, res } });
 
   const scaleOf = (r: Resolved, mode: ScaleMode): Scale => (mode === 'story' ? r.narrative : r.linear);
   let current: Placement = placementFrom(res, scaleOf(res, state.scale));
@@ -155,6 +165,7 @@ export function createApp(): void {
     onSelect: (id) => select(id),
     onResize: () => updateViewOffset(),
     onPlace: (id) => openMap(id),
+    onNovel: (id) => openDoor(id),
     onLeaveMap: () => closeMap(),
     onMapOverview: () => showPlace(null),
   });
@@ -232,6 +243,32 @@ export function createApp(): void {
    */
   let beforeTurn: Local | null = null;
 
+  /**
+   * The camera's focus has left the thread: it is out at a scene its event turned it to (the raid
+   * on Sietch Tabr, five hundred units off), or riding there or back. The moment on the path it
+   * belongs to is kept here, since the point of the path nearest the focus is then some other
+   * moment altogether, and the era, the scenes in view and the timeline bar would follow that.
+   */
+  let held: { t: number; id: string; riding: boolean } | null = null;
+  /** How far the viewer may pan from such a scene before the focus goes back to where they look. */
+  const HOLD_REACH = 240;
+
+  /** The moment on the path the camera is at. */
+  function focusT(): number {
+    if (held) {
+      let ok: boolean;
+      if (held.riding) ok = world.goal() === held.id;
+      else {
+        const scene = props.turnTarget(held.id);
+        // (While the scale slides, and on true scale, the scene is not where it was, or not there.)
+        ok = morph !== null || !scene || scene.at.distanceTo(world.controls.target) < HOLD_REACH;
+      }
+      if (ok) return held.t;
+      held = null;
+    }
+    return path.nearestT(world.controls.target);
+  }
+
   function eventPose(id: string): { eye: THREE.Vector3; target: THREE.Vector3 } | null {
     const pos = layer.eventPosition(id, new THREE.Vector3());
     const t = layer.eventT(id);
@@ -241,18 +278,25 @@ export function createApp(): void {
     const d = eventDistance(ev.importance, world.width / world.height);
     const target = pos.clone().addScaledVector(UP, -1);
 
-    // A scene on the camera's own side of the path: turn round over the path and look back across
-    // the event's light at it, low enough that it and the sky above it are in frame. The event
-    // stays the focus, so the era and the scrubber do not change.
+    // A scene on the camera's own side of the path, too far off to show from the event's light:
+    // go out to it. The camera stands before it, far enough back that the whole of it is in the
+    // frame. The event stays the moment the timeline is at (`held`), so the era and the scrubber
+    // do not change.
     const scene = props.turnTarget(id);
     if (scene) {
       if (!beforeTurn) {
-        path.frameAt(path.nearestT(world.controls.target), localFrame);
+        path.frameAt(focusT(), localFrame);
         beforeTurn = toLocal(tmpA.copy(world.camera.position).sub(world.controls.target), localFrame);
       }
-      const away = tmpB.copy(target).sub(scene).setY(0).normalize();
-      const eye = target.clone().addScaledVector(away, d * 1.3).addScaledVector(UP, d * 0.28);
-      return { eye, target };
+      // Before the way it faces, but off the wind (which blows along +X, as the banners fly):
+      // smoke from a fire there then leans across the view instead of into the lens.
+      const from = tmpB.copy(scene.facing);
+      from.x *= 0.3;
+      from.normalize();
+      const look = scene.at.clone().addScaledVector(UP, d * 0.25);
+      // (A portrait screen stands further back from everything, but not out of sight of a fire.)
+      const eye = look.clone().addScaledVector(from, Math.min(d * 2, 230)).addScaledVector(UP, d * 0.3);
+      return { eye, target: look };
     }
     // Leaving such a scene: back to the angle from before the turn. If that was from far off (the
     // scene was picked from the overview), the default framing instead: restoring it would lift
@@ -271,7 +315,7 @@ export function createApp(): void {
     const offset = tmpA.copy(world.camera.position).sub(world.controls.target);
     const dist = offset.length();
     if (!turned && dist > d * 0.45 && dist < d * 2.6) {
-      path.frameAt(path.nearestT(world.controls.target), localFrame);
+      path.frameAt(focusT(), localFrame);
       const across = offset.dot(localFrame.side);
       const along = offset.dot(localFrame.tangent);
       const up = Math.max(offset.y, d * 0.12);
@@ -348,8 +392,16 @@ export function createApp(): void {
    * slowly and a straight quickly. A step to a neighbour takes about two seconds, a jump across
    * eras up to six. A ride that takes over from one still under way keeps its speed.
    */
-  function rideTo(t1: number, endTarget: THREE.Vector3, endEye: THREE.Vector3, done?: () => void): void {
+  function rideTo(
+    t1: number,
+    endTarget: THREE.Vector3,
+    endEye: THREE.Vector3,
+    done?: () => void,
+    /** Told the moment on the path the ride has reached, as it goes. */
+    at?: (t: number) => void,
+  ): void {
     if (reducedMotion.matches) {
+      at?.(t1);
       world.flyTo(endEye, endTarget, 0, done);
       return;
     }
@@ -357,10 +409,11 @@ export function createApp(): void {
     const target0 = world.controls.target.clone();
     // From high above (the overview) there is no thread to ride yet: glide straight down to it.
     if (eye0.distanceTo(target0) > 300) {
+      at?.(t1);
       world.flyTo(endEye, endTarget, 2.4, done);
       return;
     }
-    const t0 = path.nearestT(target0);
+    const t0 = focusT();
     const f0 = path.frameAt(t0, makeFrame());
     const f1 = path.frameAt(t1, makeFrame());
     const aim0 = toLocal(target0.clone().sub(f0.pos), f0);
@@ -369,6 +422,10 @@ export function createApp(): void {
     const view1 = toLocal(endEye.clone().sub(endTarget), f1);
     const distance = Math.abs(t1 - t0) * path.length;
     const pullBack = Math.min(distance / 1400, 1) * 0.55;
+    // Out to a scene off the thread, or back from one: over the dunes between in a low arc,
+    // rather than skimming them.
+    const sideways = Math.hypot(aim1[0] - aim0[0], aim1[2] - aim0[2]);
+    const hop = THREE.MathUtils.smoothstep(sideways, 120, 400) * 46;
     const cruise = THREE.MathUtils.smoothstep(distance, CRUISE_FROM, CRUISE_FULL);
     const edge = THREE.MathUtils.clamp(CRUISE_EDGE / Math.max(distance, 1), 0.2, 0.5);
     const ease = THREE.MathUtils.smootherstep;
@@ -393,6 +450,7 @@ export function createApp(): void {
         f.pos.z *= 1 - w;
       }
       fromLocal(lerpLocal(aim0, aim1, k), f, target).add(f.pos);
+      if (hop > 0) target.y += hop * Math.sin(Math.PI * k) ** 2;
       const view = lerpView(view0, view1, k);
       const near = 1 + pullBack * Math.sin(Math.PI * k);
       const far = Math.max(near, CRUISE_DISTANCE / Math.max(Math.hypot(view[0], view[1], view[2]), 1));
@@ -424,6 +482,7 @@ export function createApp(): void {
     const total = seen[N];
     if (!(total > 1e-3)) {
       // Nowhere to go: already there.
+      at?.(t1);
       world.flyTo(endEye, endTarget, 0, done);
       return;
     }
@@ -436,11 +495,13 @@ export function createApp(): void {
     world.flyAlong(
       (p, eye, target) => {
         // p is the share of all that seen so far; find where along the ride that is.
-        const at = p * total;
-        while (i < N - 1 && seen[i + 1] < at) i++;
-        while (i > 0 && seen[i] > at) i--;
+        const far = p * total;
+        while (i < N - 1 && seen[i + 1] < far) i++;
+        while (i > 0 && seen[i] > far) i--;
         const span = seen[i + 1] - seen[i];
-        route((i + (span > 0 ? THREE.MathUtils.clamp((at - seen[i]) / span, 0, 1) : 0)) / N, eye, target);
+        const k = (i + (span > 0 ? THREE.MathUtils.clamp((far - seen[i]) / span, 0, 1) : 0)) / N;
+        route(k, eye, target);
+        at?.(t0 + (t1 - t0) * k);
       },
       duration,
       done,
@@ -452,8 +513,29 @@ export function createApp(): void {
     const pose = eventPose(id);
     const t = layer.eventT(id);
     if (!pose || t === null) return;
-    rideTo(t, pose.target, pose.eye, done);
+    aim = { id, ...pose };
+    // To a scene off the thread, or back from one: the ride says where on the path it is, since
+    // the camera's focus cannot (see `held`).
+    const out = props.turnTarget(id) !== null;
+    const hold = out || held !== null;
+    let reached = focusT();
+    rideTo(
+      t,
+      pose.target,
+      pose.eye,
+      () => {
+        if (held?.id === id && held.riding) held = out ? { t, id, riding: false } : null;
+        done?.();
+      },
+      hold
+        ? (now) => {
+            reached = now;
+            if (held?.id === id && held.riding) held.t = now;
+          }
+        : undefined,
+    );
     world.setGoal(id);
+    held = hold ? { t: reached, id, riding: true } : null;
   }
 
   function overviewPose(): { eye: THREE.Vector3; target: THREE.Vector3 } {
@@ -500,6 +582,7 @@ export function createApp(): void {
     // Any choice but the tour's own ends the tour: from the card, the search, the index, the
     // timeline bar or a link. The tour would otherwise wait for ever on the flight this replaces.
     if (!tour) stopTour();
+    closeDoor();
     // Choosing an event from anywhere (the map's own cards, search, the index) goes back to the path.
     if (id && mapOpen) leaveMap();
     if (id && !res.byId.has(id)) id = null;
@@ -541,7 +624,36 @@ export function createApp(): void {
     world.renderer.domElement.style.cursor = id ? 'pointer' : '';
   }
 
-  /** Centre the focused object in the part of the screen the panel and top bar leave free. */
+  /** Where the camera stands, or is on its way to, for the chosen event. */
+  let aim: { id: string; eye: THREE.Vector3; target: THREE.Vector3 } | null = null;
+  const aimCamera = new THREE.PerspectiveCamera(FOV, 1, 1, 20000);
+
+  /**
+   * How far to slide the view sideways, in pixels, for the chosen event's scene to be in a frame
+   * too narrow for it: `width` pixels, with the event in the middle of them.
+   */
+  function besideTheLight(width: number): number {
+    if (!aim || aim.id !== state.selected || mapOpen || storyWeight < 0.5) return 0;
+    aimCamera.aspect = world.width / world.height;
+    aimCamera.updateProjectionMatrix();
+    aimCamera.position.copy(aim.eye);
+    aimCamera.lookAt(aim.target);
+    aimCamera.updateMatrixWorld();
+    const scenes = props.sceneSamples(aim.id).map(({ points, plays }) => {
+      const xs: number[] = [];
+      for (const p of points) {
+        tmpA.copy(p).project(aimCamera);
+        if (tmpA.z < 1) xs.push(width / 2 + (tmpA.x * world.width) / 2);
+      }
+      return { xs, weight: plays ? 3 : 1 };
+    });
+    return slideAside(scenes, width / 2, width, world.height);
+  }
+
+  /**
+   * Centre the focused object in the part of the screen the panel and top bar leave free; or, where
+   * that is too narrow for the scene that goes with it, the two of them.
+   */
   function updateViewOffset(): void {
     const snap = reducedMotion.matches;
     if (!panel.isOpen) {
@@ -554,10 +666,10 @@ export function createApp(): void {
     if (p.top - stage.top > top + 40 && p.left - stage.left < 40) {
       // Bottom sheet: free band between the top bar and the sheet.
       const free = (top + (p.top - stage.top)) / 2;
-      world.setViewOffset(0, world.height / 2 - free, snap);
+      world.setViewOffset(-besideTheLight(world.width), world.height / 2 - free, snap);
     } else {
-      const free = (p.left - stage.left) / 2;
-      world.setViewOffset(world.width / 2 - free, 0, snap);
+      const free = p.left - stage.left;
+      world.setViewOffset((world.width - free) / 2 - besideTheLight(free), 0, snap);
     }
   }
   new ResizeObserver(updateViewOffset).observe($('#panel'));
@@ -576,12 +688,15 @@ export function createApp(): void {
 
   function openMap(place: string | null = null): void {
     stopTour();
+    closeDoor();
     arrakis ??= new ArrakisMap({ onPick: (id) => showPlace(id), eventsAt: (id) => eventsAt(id).length });
     if (!mapOpen) {
       mapOpen = true;
       const c = world.controls;
       beforeMap = { eye: world.camera.position.clone(), target: c.target.clone(), ground: world.groundAt, max: c.maxDistance, polar: c.maxPolarAngle };
       world.showScene(arrakis.scene);
+      arrakis.light(true);
+      if (!watched) world.prepare(true);
       world.groundAt = arrakis.groundAt;
       c.maxDistance = 6000;
       c.maxPolarAngle = Math.PI * 0.42;
@@ -622,6 +737,7 @@ export function createApp(): void {
     mapOpen = false;
     mapPlace = null;
     world.showScene(world.scene);
+    arrakis?.light(false);
     world.groundAt = beforeMap.ground;
     world.controls.maxDistance = beforeMap.max;
     world.controls.maxPolarAngle = beforeMap.polar;
@@ -653,6 +769,8 @@ export function createApp(): void {
   /** How long the tour stays at the current stop, which the Tour button's ring counts down. */
   let tourStay = 1;
   let tourShown = -1;
+  /** When, at the current stop, the card is turned down to its reading, if it has one. */
+  let readingAt: number | null = null;
   /** Whether the hint is saying what the tour waits for, so moving on takes it away. */
   let holding = false;
   /** The stop the tour is on its way to; it has arrived once the camera is at rest there. */
@@ -662,20 +780,25 @@ export function createApp(): void {
   const TOUR_FROM = 'muaddib';
   function startTour(): void {
     state.touring = true;
+    // Looking round does not end it: the ride there and the stay go on.
+    world.fliesOn = true;
     tourBtn.setAttribute('aria-pressed', 'true');
     tourStep();
   }
   function stopTour(): void {
     if (!state.touring) return;
     state.touring = false;
+    world.fliesOn = false;
     tourAt = null;
     tourStop = null;
     tourBtn.setAttribute('aria-pressed', 'false');
     tourProgress(0);
     endHold();
+    closeDoor();
   }
   function tourStep(): void {
     if (!state.touring) return;
+    readingAt = null;
     tourProgress(0);
     endHold();
     const list = visibleEvents().filter((e) => e.importance >= 2);
@@ -691,8 +814,42 @@ export function createApp(): void {
       flashHint('The tour ends here.');
       return;
     }
+    // Into another novel by way of its door: what it asks, before what happens in it.
+    if (next.novel !== cur?.novel && door !== next.novel) {
+      const t = THRESHOLDS[next.novel];
+      tourStay = tourStaySeconds({ title: t.question, summary: t.watch, quote: t.voice }, 0, reducedMotion.matches);
+      tourAt = elapsed + tourStay;
+      openDoor(next.novel);
+      return;
+    }
     tourStop = next.id;
     select(next.id, { tour: true });
+  }
+
+  // ── The doors of the novels ─────────────────────────────────────────────────────────────
+  const threshold = new Threshold($('#threshold'), $('#app'));
+  /** The novel at whose door we stand, if at one. */
+  let door: NovelId | null = null;
+  /** Something to say once the first of them is behind us. */
+  let beyondDoor: (() => void) | null = null;
+  function openDoor(id: NovelId): void {
+    const k = res.novels.findIndex((n) => n.id === id);
+    if (k < 0) return;
+    if (mapOpen) leaveMap();
+    door = id;
+    threshold.open(res.novels[k], k, state.touring ? { label: 'Go on', go: tourOn } : { label: 'Back', go: closeDoor });
+  }
+  function closeDoor(): void {
+    if (!door) return;
+    door = null;
+    threshold.close();
+    beyondDoor?.();
+    beyondDoor = null;
+  }
+  /** On to the tour's next stop without waiting out the stay. */
+  function tourOn(): void {
+    tourAt = null;
+    tourStep();
   }
   /**
    * The camera has come to rest at a stop: the stay there begins. Watched for in the frame loop
@@ -700,11 +857,14 @@ export function createApp(): void {
    * (the scale changed under it, say) and would then never report.
    */
   function tourArrived(id: string): void {
-    // Long enough to read the card, or for the event's scene to play through, whichever is
-    // longer; a scene that holds the tour says so, or the wait looks like the tour has stalled.
+    // Long enough to read the card, which depends on how much it says, or for the event's scene
+    // to play through, whichever is longer; a scene that holds the tour says so, or the wait
+    // looks like the tour has stalled.
     const hold = props.tourHold(id);
-    tourStay = Math.max(reducedMotion.matches ? 9 : 6.5, hold?.seconds ?? 0);
+    const ev = res.byId.get(id);
+    tourStay = ev ? tourStaySeconds({ ...ev, idea: ideaOf(id)?.text }, hold?.seconds ?? 0, reducedMotion.matches) : 6.5;
     tourAt = elapsed + tourStay;
+    readingAt = ev && ideaOf(id) ? elapsed + readingFrom(ev) : null;
     if (hold) {
       showHint(`The tour stays here ${hold.what}.`);
       holding = true;
@@ -723,7 +883,6 @@ export function createApp(): void {
     hideHint();
   }
   tourBtn.addEventListener('click', () => (state.touring ? stopTour() : startTour()));
-  world.onUserInteract = () => stopTour();
 
   // ── Controls: segmented toggles and the View popover ────────────────────────────────────
   const viewPop = $('#view-pop');
@@ -997,6 +1156,11 @@ export function createApp(): void {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     // Nothing to step through or tour until the desert is entered.
     if (!entered) return;
+    // Reading at a novel's door, off the tour: back is the only way.
+    if (door && !state.touring) {
+      if (e.key === 'Escape') closeDoor();
+      return;
+    }
     if (mapOpen) {
       if (e.key === 'Escape') {
         if (mapPlace) showPlace(null, false);
@@ -1014,6 +1178,12 @@ export function createApp(): void {
       case 'ArrowLeft': {
         if (t.closest('.scrub-track')) return;
         e.preventDefault();
+        // On the tour, → moves on to its next stop without waiting out the stay: a stop lasts as
+        // long as its card takes an unhurried reader.
+        if (state.touring && e.key === 'ArrowRight') {
+          tourOn();
+          break;
+        }
         stopTour();
         const { prev, next } = neighbours(state.selected);
         const target = e.key === 'ArrowRight' ? next : prev;
@@ -1051,6 +1221,7 @@ export function createApp(): void {
   });
 
   pick = (id) => select(id);
+  ask = (id) => openDoor(id);
 
   // ── Intro ───────────────────────────────────────────────────────────────────────────────
   const initial = location.hash.slice(1);
@@ -1106,8 +1277,10 @@ export function createApp(): void {
     if (choice.map !== undefined) openMap(choice.map);
     else if (choice.at && res.byId.has(choice.at)) select(choice.at);
     else if (choice.tour) {
+      beyondDoor = () =>
+        state.touring &&
+        flashHint(coarsePointer.matches ? 'Look around as you like: the tour goes on. Tap its button to stop it.' : 'Look around as you like: the tour goes on. → moves on sooner, Space stops it.', 6000);
       startTour();
-      flashHint(coarsePointer.matches ? 'Tap anywhere to stop the tour.' : 'Click, drag or press Space to stop the tour.', 5000);
     } else if (res.byId.has(START)) select(START, { done: hint });
     else hint();
   }
@@ -1156,13 +1329,25 @@ export function createApp(): void {
   let elapsed = 0;
   const followPrev = new THREE.Vector3();
   const followNext = new THREE.Vector3();
+  const lightFrame = path.frameAt(0);
 
   const syncMotion = () => {
     pathMesh.setFlow(!reducedMotion.matches);
     desert.setWind(!reducedMotion.matches);
+    props.setMotion(!reducedMotion.matches);
   };
   syncMotion();
   reducedMotion.addEventListener('change', syncMotion);
+
+  // On a machine that cannot keep up, give up some sharpness, then the shadows, for a smooth ride.
+  // (Not for the browser tests, whose clock says nothing about how long a frame took to draw.)
+  const pace = watched ? null : new Pace();
+  document.addEventListener('visibilitychange', () => pace?.rest());
+  const graphics = graphicsOf(world.renderer.getContext());
+  drawn = () => {
+    const { width, height } = world.renderer.domElement;
+    return { ...graphics, width, height, rate: pace?.typical ? 1000 / pace.typical : 0 };
+  };
 
   function frameLoop(): void {
     // performance.now() rather than the rAF timestamp: identical in browsers, and it lets a test
@@ -1170,8 +1355,21 @@ export function createApp(): void {
     const now = performance.now();
     const dt = Math.min(Math.max((now - last) / 1000, 0), 0.1);
     last = now;
+    // While what is to be shown has its shaders built, the last picture stays and the story waits.
+    if (!world.ready(now)) {
+      pace?.rest();
+      requestAnimationFrame(frameLoop);
+      return;
+    }
+    stage.classList.add('is-drawn');
+    const detail = pace?.frame(now);
     elapsed += dt;
-    if (state.touring && tourAt !== null && elapsed >= tourAt) {
+    if (detail) {
+      world.setResolution(detail.resolution);
+      desert.setShadows(detail.shadows);
+    }
+    // (Not out of the hands of someone looking round: once they let go.)
+    if (state.touring && tourAt !== null && elapsed >= tourAt && !world.held) {
       tourAt = null;
       tourStep();
     }
@@ -1180,12 +1378,17 @@ export function createApp(): void {
       tourStop = null;
       tourArrived(id);
     }
+    if (state.touring && readingAt !== null && elapsed >= readingAt) {
+      readingAt = null;
+      panel.showReading(!reducedMotion.matches);
+    }
     if (state.touring && tourAt !== null) tourProgress(1 - Math.max(tourAt - elapsed, 0) / tourStay);
 
     // On the map, nothing of the timeline needs moving: its scene is not even drawn.
     if (mapOpen && arrakis) {
       world.update(dt);
-      arrakis.update(world.camera, world.width, world.height, blockedRects());
+      if (!reducedMotion.matches) arrakis.tick(elapsed);
+      arrakis.update(world.camera, world.controls.target, world.width, world.height, blockedRects());
       world.render();
       requestAnimationFrame(frameLoop);
       return;
@@ -1206,7 +1409,10 @@ export function createApp(): void {
         // (Carrying the camera ends its flight; any other flight, to the overview say, goes on.)
         if (outrun || !world.isFlying()) world.translate(followNext.sub(followPrev));
       }
-      if (!morph && outrun && sel) flyToEvent(sel);
+      // Out at a scene the event turned the camera to, the scene has gone elsewhere too (or, on
+      // true scale, under the sand): find the event's view again.
+      if (!morph && sel && (outrun || beforeTurn || props.turnTarget(sel))) flyToEvent(sel);
+      else if (!morph && !sel) held = null;
     }
 
     world.update(dt);
@@ -1217,10 +1423,14 @@ export function createApp(): void {
       if (id !== state.hovered) setHover(id);
     }
 
-    const t = path.nearestT(world.controls.target);
+    const t = focusT();
+    layer.setMuted(held !== null && !held.riding);
     layer.update(world.camera, elapsed, world.width, world.height, blockedRects(), t);
     props.update(elapsed, dt, t, world.height, world.pixelRatio, !world.isFlying());
     pathMesh.tick(elapsed);
+    path.frameAt(t, lightFrame);
+    // (At once for whoever asks for less motion, rather than sweeping the shadows round.)
+    desert.turnLight(viewHeading(lightFrame.side.multiplyScalar(CAMERA_SIDE), lightFrame.tangent), reducedMotion.matches ? 1 : dt);
     desert.tick(elapsed, world.controls.target, world.camera.position, world.pixelRatio);
     if (skyLight.update(dt, t)) {
       desert.setSky(skyLight.current);
@@ -1235,5 +1445,8 @@ export function createApp(): void {
     world.render();
     requestAnimationFrame(frameLoop);
   }
+  // Its shaders first: what the title card stands before, or, where a link goes straight to one place
+  // in it, everything on the way there. (The browser tests count frames, and wait for each instead.)
+  if (!watched) world.prepare(entered);
   requestAnimationFrame(frameLoop);
 }

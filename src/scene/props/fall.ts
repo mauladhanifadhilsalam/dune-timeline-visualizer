@@ -15,6 +15,8 @@ export class ArrakeenFalls {
   private readonly fires: Fires;
   private readonly fleet = new Fleet({
     banners: false,
+    // The Emperor's Sardaukar come down with them, in Harkonnen dress but not in Harkonnen ships.
+    styles: ['brute', 'brute', 'lion'],
     landing: true,
     gantries: false,
     slots: [

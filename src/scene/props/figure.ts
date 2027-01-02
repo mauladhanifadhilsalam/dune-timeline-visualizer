@@ -1,8 +1,20 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-type FigureParts = { robe: THREE.BufferGeometry; head: THREE.BufferGeometry; hood: THREE.BufferGeometry };
+type FigureParts = {
+  /** The cloak with both arms. */
+  robe: THREE.BufferGeometry;
+  /** The cloak alone, and each arm, for a figure that moves one. */
+  body: THREE.BufferGeometry;
+  left: THREE.BufferGeometry;
+  right: THREE.BufferGeometry;
+  head: THREE.BufferGeometry;
+  hood: THREE.BufferGeometry;
+};
 let geo: FigureParts | null = null;
+
+/** Where the right arm hangs from. */
+export const SHOULDER = new THREE.Vector3(-0.165, 0.71, 0.01);
 
 /**
  * The figure's parts, for drawing many of them as instances: robe and hood in cloth, head in skin.
@@ -31,17 +43,21 @@ export function figureGeometry(): FigureParts {
       .translate(0, -0.18, 0)
       .rotateZ(side * 0.16)
       .translate(side * 0.165, 0.71, 0.01);
-  const robe = mergeGeometries([body, arm(1), arm(-1)].map((g) => g.toNonIndexed()));
+  const [left, right] = [arm(1), arm(-1)];
+  const robe = mergeGeometries([body, left, right].map((g) => g.toNonIndexed()));
   robe.computeVertexNormals();
   geo = {
     robe,
+    body,
+    left,
+    right,
     // The head, a little forward of the neck, so the face shows from in front and the side.
     head: new THREE.SphereGeometry(0.078, 12, 9).scale(0.92, 1.05, 0.95).translate(0, 0.87, 0.012),
     // The cowl: a shell over the crown and the back of the head, open at the face, falling to the
     // shoulders behind.
     hood: mergeGeometries(
       [
-        new THREE.SphereGeometry(0.098, 12, 8, Math.PI * 0.18, Math.PI * 1.64, 0, Math.PI * 0.62).translate(0, 0.875, -0.004),
+        new THREE.SphereGeometry(0.098, 12, 8, Math.PI * 0.68, Math.PI * 1.64, 0, Math.PI * 0.62).translate(0, 0.875, -0.004),
         new THREE.CylinderGeometry(0.075, 0.12, 0.12, 10, 1, true, Math.PI * 0.3, Math.PI * 1.4).translate(0, 0.79, -0.012),
       ].map((g) => g.toNonIndexed()),
     ),
@@ -63,4 +79,23 @@ export function buildFigure(cloak = '#3a2c22'): THREE.Group {
   const g = new THREE.Group();
   g.add(new THREE.Mesh(parts.robe, cloth), new THREE.Mesh(parts.head, skin), new THREE.Mesh(parts.hood, cloth));
   return g;
+}
+
+/** People standing (or, `bent` forward, on their knees), one draw call a part. */
+export function people(at: { x: number; y: number; z: number; yaw: number; k: number }[], cloak: string, bent = 0): THREE.InstancedMesh[] {
+  const geo = figureGeometry();
+  const cloth = new THREE.MeshStandardMaterial({ color: cloak, roughness: 0.9 });
+  const skin = new THREE.MeshStandardMaterial({ color: SKIN, roughness: 0.8 });
+  const o = new THREE.Object3D();
+  return ([[geo.robe, cloth], [geo.head, skin], [geo.hood, cloth]] as const).map(([g, mat]) => {
+    const mesh = new THREE.InstancedMesh(g, mat, at.length);
+    at.forEach((p, i) => {
+      o.position.set(p.x, p.y, p.z);
+      o.rotation.set(bent, p.yaw, 0, 'YXZ');
+      o.scale.setScalar(p.k);
+      o.updateMatrix();
+      mesh.setMatrixAt(i, o.matrix);
+    });
+    return mesh;
+  });
 }

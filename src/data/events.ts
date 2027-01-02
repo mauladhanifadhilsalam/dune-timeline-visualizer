@@ -322,6 +322,7 @@ export const EVENTS: TimelineEvent[] = [
     summary:
       "The Imperial Planetologist, secretly a Fremen leader, is left in the open desert by the Harkonnens. Dying, he hears his father's voice lecturing on ecology, then a spice blow swallows him. His dream of a green Arrakis outlives him by three thousand years.",
     people: ['Liet-Kynes', 'Pardot Kynes'],
+    quote: { text: 'No more terrible disaster could befall your people than for them to fall into the hands of a Hero.', by: "His father's voice, to the dying Kynes" },
   },
   {
     id: 'desert-crossing',
@@ -424,7 +425,7 @@ export const EVENTS: TimelineEvent[] = [
     mode: 'depicted',
     novel: 'dune',
     category: 'conflict',
-    importance: 1,
+    importance: 2,
     summary:
       "Sardaukar strike Sietch Tabr. Paul's infant son by Chani is killed. Dune calls this child Leto II, the same name his twin half-brother will carry. Alia is taken to the Emperor, and later says she allowed herself to be captured.",
     people: ['Leto (son of Paul)', 'Chani', 'Alia Atreides'],
@@ -518,7 +519,43 @@ export const EVENTS: TimelineEvent[] = [
     summary:
       "A Tleilaxu Face Dancer (Scytale), a Guild Navigator (Edric), Reverend Mother Mohiam and Irulan plot together. The Navigator's presence hides them from Paul's prescience. Their gift is a ghola of Duncan Idaho, called Hayt, conditioned to kill the Emperor.",
     people: ['Scytale', 'Edric', 'Gaius Helen Mohiam', 'Irulan', 'Hayt'],
+    quote: { text: 'Belief can be manipulated. Only knowledge is dangerous.', by: 'Scytale' },
     dateNote: 'Twelve years into the reign. Herbert gives the interval, not the year.',
+  },
+  {
+    id: 'court-of-muaddib',
+    title: "The court of Muad'Dib: a gift from the Guild",
+    year: 10205,
+    shift: true,
+    certainty: 'derived',
+    mode: 'depicted',
+    novel: 'messiah',
+    category: 'politics',
+    importance: 2,
+    summary:
+      'The Emperor receives the Guild\'s ambassador, Edric, who comes into the hall in a tank of orange gas and makes him a present: Hayt, a ghola grown from the dead flesh of Duncan Idaho, the friend who died to save him. Alia watches from a spyhole. Paul takes him for a weapon, and keeps him.',
+    people: ['Paul Atreides', 'Edric', 'Hayt', 'Alia Atreides', 'Chani', 'Irulan', 'Stilgar', 'Korba'],
+    quote: {
+      text: 'There exists a limit to the force even the most powerful may apply without destroying themselves.',
+      by: "Muad'Dib on law",
+    },
+    places: ['arrakeen'],
+  },
+  {
+    id: 'alias-temple',
+    title: "The pilgrims at Alia's temple",
+    year: 10205,
+    shift: true,
+    certainty: 'derived',
+    mode: 'depicted',
+    novel: 'messiah',
+    category: 'orders',
+    importance: 2,
+    summary:
+      "Pilgrims pour into Arrakeen to be near a living god. His sister, still in her teens, leads their rite. Paul goes to watch, and is moved against his will: this is the faith in him that has killed billions, and that he can no longer stop.",
+    people: ['Alia Atreides', 'Paul Atreides'],
+    quote: { text: '… rulers are notoriously cynical where religions are concerned.', by: 'Edric, to Paul' },
+    places: ['arrakeen'],
   },
   {
     id: 'stone-burner',
@@ -533,6 +570,7 @@ export const EVENTS: TimelineEvent[] = [
     summary:
       'A forbidden atomic stone burner blinds Paul and everyone near him. He keeps "seeing" through prescience, which to the Fremen is proof of godhood, and to Paul a trap tightening.',
     people: ['Paul Atreides'],
+    quote: { text: 'Accepting prescience, you fill your being with concepts repugnant to the intellect.', by: 'Paul' },
   },
   {
     id: 'twins-born',
@@ -548,6 +586,7 @@ export const EVENTS: TimelineEvent[] = [
     summary:
       "Chani, secretly fed contraceptives by Irulan for years, dies giving birth. Paul's vision had shown him one child; there are two, and the future goes dark to him. Both twins are pre-born like Alia.",
     people: ['Chani', 'Leto II', 'Ghanima', 'Paul Atreides', 'Irulan'],
+    places: ['sietch-tabr'],
   },
   {
     id: 'hayt-remembers',
@@ -562,6 +601,7 @@ export const EVENTS: TimelineEvent[] = [
     summary:
       "Hayt's conditioning was set to fire when Paul grieved for Chani: kill the Emperor. Instead the conflict breaks open the dead man's memories, and Duncan Idaho is himself again.",
     people: ['Hayt', 'Duncan Idaho', 'Paul Atreides', 'Scytale'],
+    places: ['sietch-tabr'],
   },
   {
     id: 'paul-walks-desert',
@@ -576,6 +616,7 @@ export const EVENTS: TimelineEvent[] = [
     summary:
       'Blind, and now without vision too, Paul follows Fremen custom for the blind and walks alone into the deep desert, leaving the empire to Alia as regent.',
     people: ['Paul Atreides', 'Alia Atreides'],
+    quote: { text: 'Eternity takes back its own.', by: 'Paul' },
   },
   {
     id: 'alia-regency',
@@ -635,7 +676,7 @@ export const EVENTS: TimelineEvent[] = [
     category: 'conflict',
     importance: 1,
     summary:
-      "House Corrino, through Wensicia and her son Farad'n, sends trained tigers to kill the twins. Leto II lets the empire believe he is dead and flees into the deep desert.",
+      "Wensicia of House Corrino sends trained tigers to kill the twins, to clear the way to the throne for her son Farad'n. Leto II lets the empire believe he is dead and flees into the deep desert.",
     people: ['Leto II', 'Ghanima', 'Wensicia', "Farad'n"],
   },
   {
@@ -790,7 +831,7 @@ export const EVENTS: TimelineEvent[] = [
     category: 'politics',
     importance: 2,
     summary:
-      "The hoarded spice is gone, and the God Emperor's peace goes with it. Hunger and collapse follow his death. Heretics looks back on it as history and gives no length.",
+      "The God Emperor's peace ends with him, and so does the spice that held his Empire together: he alone gave it out, and a great hoard of it lies hidden at Sietch Tabr until Odrade finds it some 1,500 years later. Hunger and collapse follow. On Arrakis the sandtrout from his body lock up the water, and the green begins to turn back into desert. Heretics looks back on it all as history and gives no length.",
   },
   {
     id: 'scattering',
@@ -882,7 +923,7 @@ export const EVENTS: TimelineEvent[] = [
     category: 'conflict',
     importance: 3,
     summary:
-      'The Honored Matres incinerate the surface of the old desert world. Mother Superior Taraza and Miles Teg die, and every sandworm dies but one: the worm carrying Odrade and Sheeana out, with a pearl of Leto inside it.',
+      'The Honored Matres incinerate the surface of the old desert world. Mother Superior Taraza and Miles Teg die, and so does every sandworm but one: Odrade and Sheeana ride it out, and a no-ship carries it off with them, a pearl of Leto still inside it.',
     people: ['Taraza', 'Miles Teg', 'Sheeana', 'Darwi Odrade'],
   },
   {
@@ -913,7 +954,7 @@ export const EVENTS: TimelineEvent[] = [
     category: 'orders',
     importance: 3,
     summary:
-      'Mother Superior Odrade is killed in the melee with the Great Honored Matre. Murbella, a captured Honored Matre made Reverend Mother, takes command of both orders. The Sisterhood survives by swallowing its enemy.',
+      'The Bene Gesserit attack Junction, where the Honored Matres rule, and Mother Superior Odrade dies there. Murbella, a captured Honored Matre made Reverend Mother, kills the new Great Honored Matre, Logno, and takes command of both orders. The Sisterhood survives by swallowing its enemy.',
     people: ['Murbella', 'Darwi Odrade'],
   },
   {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { breathe } from '../air';
 
 /**
  * The Atreides banner. Dune gives its colours, "the green and black Atreides banner" at the head of
@@ -154,6 +155,7 @@ export function createBanner(kind: 'flag' | 'hanging', width: number, height: nu
   const span = kind === 'flag' ? width : height;
   const amp = kind === 'flag' ? height * 0.16 : width * 0.12;
   mat.onBeforeCompile = (shader) => {
+    breathe(shader);
     shader.uniforms.uTime = bannerClock;
     shader.uniforms.uPhase = { value: phase };
     const common = /* glsl */ `

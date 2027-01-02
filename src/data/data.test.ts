@@ -77,6 +77,23 @@ describe('events', () => {
   });
 });
 
+describe('quotations', () => {
+  const quoted = EVENTS.filter((e) => e.quote);
+
+  it('are few and short: the novels are in copyright', () => {
+    expect(quoted.length).toBeGreaterThan(0);
+    expect(quoted.length).toBeLessThanOrEqual(8);
+    for (const e of quoted) expect(e.quote!.text.split(/\s+/).length, e.id).toBeLessThanOrEqual(20);
+  });
+
+  it('say whose words they are, and stand at an event told in the book they come from', () => {
+    for (const e of quoted) {
+      expect(e.quote!.by.trim(), e.id).not.toBe('');
+      expect(e.mode, e.id).toBe('depicted');
+    }
+  });
+});
+
 describe('eras', () => {
   it('are contiguous and ordered', () => {
     for (let i = 1; i < ERAS.length; i++) expect(ERAS[i].start, ERAS[i].id).toBe(ERAS[i - 1].end);

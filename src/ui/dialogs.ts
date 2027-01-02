@@ -7,13 +7,26 @@ import {
   NOVEL_COLOR,
   formatRange,
 } from '../timeline/format';
+import { IDEAS, THREADS, THRESHOLDS, type ThreadId } from '../data/ideas';
+import type { NovelId } from '../data/types';
 import { h } from './dom';
+import type { Drawing } from './graphics';
 import { primerSections } from './primer';
 
 /** A link out of the app, in a new tab that gets no handle back on this one. */
 const outLink = (href: string, text: string) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
 
-export function renderAbout(root: HTMLElement, res: Resolved, onClose: () => void): void {
+export function renderAbout(
+  root: HTMLElement,
+  res: Resolved,
+  onClose: () => void,
+  go: { event: (id: string) => void; novel: (id: NovelId) => void },
+  drawing: Drawing | null,
+): void {
+  const leave = (fn: () => void) => () => {
+    onClose();
+    fn();
+  };
   root.replaceChildren(
     h(
       'div',
@@ -25,6 +38,43 @@ export function renderAbout(root: HTMLElement, res: Resolved, onClose: () => voi
         h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: onClose }, '×'),
       ),
       h('section', null, h('h3', null, 'The world of Dune, in brief'), ...primerSections('h4')),
+      h(
+        'section',
+        null,
+        h('h3', null, 'What it is all about'),
+        h(
+          'p',
+          null,
+          'Some cards end in a reading: what the moment means, as against what happens in it. The readings are ours, not the books\'. Each belongs to one of six threads that run from the first novel to the last, and can be followed from card to card.',
+        ),
+        h(
+          'ul',
+          { class: 'thread-list' },
+          ...(Object.keys(THREADS) as ThreadId[]).map((id) =>
+            h(
+              'li',
+              null,
+              h('button', { class: 'link-btn', onclick: leave(() => go.event(IDEAS.find((i) => i.thread === id)!.event)) }, THREADS[id].name),
+              h('span', null, ` ${THREADS[id].asks}`),
+            ),
+          ),
+        ),
+        h('p', null, 'And each novel asks a question of its own:'),
+        h(
+          'ul',
+          { class: 'thread-list' },
+          ...res.novels.map((n) =>
+            h(
+              'li',
+              { style: `--c:${NOVEL_COLOR[n.id]}` },
+              h('span', { class: 'swatch' }),
+              ' ',
+              h('button', { class: 'link-btn', onclick: leave(() => go.novel(n.id)) }, n.title),
+              h('span', null, ` ${THRESHOLDS[n.id].question}`),
+            ),
+          ),
+        ),
+      ),
       h(
         'section',
         null,
@@ -123,7 +173,28 @@ export function renderAbout(root: HTMLElement, res: Resolved, onClose: () => voi
           h('dd', null, outLink('https://github.com/altf4m88', '@altf4m88')),
           h('dt', null, 'Instagram'),
           h('dd', null, outLink('https://www.instagram.com/altf4m8/', '@altf4m8')),
+          h('dt', null, 'Map of Arrakis'),
+          h('dd', null, 'after the map Dorothy de Fontaine drew for Dune'),
+          ...(drawing
+            ? [
+                h('dt', null, 'Drawn by'),
+                h(
+                  'dd',
+                  null,
+                  `${drawing.name}, at ${drawing.width} × ${drawing.height}`,
+                  drawing.rate ? `, ${Math.round(drawing.rate)} frames a second` : '',
+                ),
+              ]
+            : []),
         ),
+        // No page can choose this on Windows: it is given whatever the system has picked for the browser.
+        drawing?.modest && navigator.userAgent.includes('Windows')
+          ? h(
+              'p',
+              { class: 'fineprint' },
+              'If this computer has a faster graphics processor, Windows has not given it to the browser. To change that: Settings, System, Display, Graphics, add the browser, choose High performance, and start the browser again.',
+            )
+          : null,
       ),
       h(
         'p',

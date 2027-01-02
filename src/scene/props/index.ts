@@ -1,39 +1,66 @@
 import * as THREE from 'three';
 import type { Resolved } from '../../timeline/model';
 import type { Placement } from '../../timeline/placement';
-import { MAX_PADS, duneHeight, type Band, type Desert, type Pad, type Sightline } from '../desert';
+import { duneHeight, foremostPads, type Desert, type Pad } from '../desert';
+import { droughtAt, polylineDistance, type Band } from '../ecology';
+import type { Circle as Clearing, Sightline } from '../forest';
 import { rng } from '../noise';
 import { GoldenPath, makeFrame } from '../path';
 import { eventLabelLift, eventLightHeight } from '../timeline';
 import { Arrakeen } from './arrakeen';
 import { bannerClock } from './banner';
 import { SareerCitadel, buildKeep } from './citadels';
+import { Exodus } from './exodus';
+import { FamineTimes } from './famine';
 import { Fleet } from './fleet';
+import { HolyWar, WAR_SEEN } from './jihad';
 import { BATTLE_SEEN, ShieldWallBreach } from './battle';
+import { ImperialCamp } from './camp';
 import { IdahoRiver } from './river';
 import { CoriolisStorm } from './storm';
 import { Thumper } from './thumper';
 import { DesertWalk } from './walk';
-import { NoShip } from './noship';
 import { Pilgrims } from './pilgrims';
 import { buildOutcrops, type Outcrop, type OutcropKind } from './rocks';
 import { Preacher } from './preacher';
+import { RAID_SEEN, SietchRaid } from './raid';
 import { ArrakeenFalls } from './fall';
-import { Fires } from './fire';
 import { RakisBurning } from './rakis';
-import { SandtroutRun } from './runner';
+import { SHEEANA_SEEN, SheeanaAndWorm } from './sheeana';
+import { GammuKeep, MATRES_SEEN, MatresLand } from './gammu';
+import { TEG_SEEN, TegAwakens } from './probe';
+import { LAST_WORM_SEEN, LastWorm } from './lastworm';
+import { CHAPTERHOUSE_SEEN, NewDesert, SAND } from './chapterhouse';
+import { ORDERS_SEEN, OneOrder } from './orders';
+import { ESCAPE_SEEN, NoShipEscape } from './escape';
+import { GARDEN_SEEN, LastGarden } from './garden';
+import { Grounds } from '../worlds';
+import { SKIN_SEEN, SandtroutSkin } from './runner';
+import { ACCESSION_SEEN, Accession } from './accession';
+import { KeepGate } from './regency';
+import { MARTYR_SEEN, PreacherFalls } from './martyr';
+import { HaytWakes, WAKES_SEEN } from './waking';
+import { AliasWindow, WINDOW_SEEN } from './window';
+import { LazaTigers, TIGERS_SEEN } from './tigers';
+import { ABOMINATION_SEEN, Abomination } from './abomination';
 import { WeddingProcession } from './wedding';
 import { HarvesterRescue, RESCUE_SEEN } from './rescue';
+import { BIRTH_SEEN, BirthChamber } from './chamber';
+import { Conspiracy } from './conspiracy';
+import { COURT_SEEN, ThroneHall } from './court';
+import { TempleRite } from './rite';
 import { Banquet } from './banquet';
 import { SHIELD_SEEN, ShieldDome } from './shield';
 import { CROSSING_SEEN, FremenBand, OpenSandCrossing } from './crossing';
 import { Sietch } from './sietch';
 import { Harvester } from './harvester';
-import { Heighliner, buildImperialCamp } from './heighliner';
+import { GodEmperor } from './godemperor';
+import { Heighliner } from './heighliner';
 import { Particles } from './particles';
 import { buildCrysknife, buildWreckage } from './relics';
-import { SET_PIECES, type Circle, type SetPiece } from './catalog';
+import { SET_PIECES, type Circle, type PieceKind, type SetPiece } from './catalog';
 import { EventView } from './view';
+import { STONE_BURNER_SEEN, VeteransQuarter } from './veterans';
 import { Sandworm } from './sandworm';
 
 /** A catalog entry brought to life: its object, and where placement and gating left it. */
@@ -49,12 +76,14 @@ interface Piece extends SetPiece {
   window?: [number, number];
   /** The stretch of path nearer its own event than any other. */
   own?: [number, number];
+  /** For a landmark that outlasts its eras: how far along the path (t) it still stands. */
+  lingersTo?: number;
   /** Resting transform from the last layout, before presence and visibility are applied. */
   base?: { center: THREE.Vector3; quat: THREE.Quaternion };
   /** Fits parts of the piece to the dunes once its place is known. */
   fit?: (center: THREE.Vector3, quat: THREE.Quaternion) => void;
-  /** Its name over it in the scene. */
-  labelObj?: THREE.Object3D;
+  /** Its name over it in the scene; two of them, one at a time, when what it is called changes. */
+  labelObjs?: THREE.Object3D[];
   /** For a scene a guided tour holds for: seconds from the camera's arrival until it has played out. */
   holdFor?: number;
 }
@@ -100,16 +129,28 @@ const PUSH_BACK = 400;
 
 /**
  * Points over the ground a footprint covers, five to a circle, lifted a little off the sand (or at
- * a fixed height, for something in the sky): what checking a scene's view looks at.
+ * a fixed height, for something in the sky; or `raise` higher, for a scene on a foot of its own): what
+ * checking a scene's view looks at.
  */
-function samplePoints(circles: Circle[], y?: number): THREE.Vector3[] {
+function samplePoints(circles: Circle[], y?: number, raise = 0): THREE.Vector3[] {
   return circles.flatMap((c) =>
     [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].map(([dx, dz]) => {
       const x = c.x + dx * c.r;
       const z = c.z + dz * c.r;
-      return new THREE.Vector3(x, y ?? duneHeight(x, z) + 6, z);
+      return new THREE.Vector3(x, y ?? duneHeight(x, z) + 6 + raise, z);
     }),
   );
+}
+
+/** Everything solid throws a shadow and takes one; lamps, glows, glass and heighliners in the sky do not. */
+function castShadows(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || o.userData.noShadow) return;
+    const mat = o.material as THREE.Material;
+    if (!(mat instanceof THREE.MeshStandardMaterial) || mat.transparent) return;
+    o.castShadow = true;
+    o.receiveShadow = true;
+  });
 }
 
 /**
@@ -130,11 +171,13 @@ export class WorldProps {
   private readonly heighliners: Heighliner[] = [];
   private readonly city = new Arrakeen();
   private readonly harvester = new Harvester();
-  private readonly fleet = new Fleet({ banners: true });
+  private readonly war = new HolyWar();
+  private warPiece: Piece | null = null;
   private readonly citadel = new SareerCitadel();
   private citadelPiece: Piece | null = null;
   private readonly storm = new CoriolisStorm();
-  private readonly breach = new ShieldWallBreach();
+  private readonly camp = new ImperialCamp();
+  private readonly breach = new ShieldWallBreach(this.camp);
   private breachPiece: Piece | null = null;
   private campPiece: Piece | null = null;
   private readonly thumper = new Thumper();
@@ -144,8 +187,8 @@ export class WorldProps {
   private readonly smugglers = new Harvester({ carryall: false, paint: '#7b5434' });
   private readonly sietch = new Sietch();
   private readonly pilgrims = new Pilgrims();
-  private readonly noShip = new NoShip();
-  private readonly scattering = new Fleet({ banners: false });
+  private readonly famine = new FamineTimes((x, z) => this.river.groundAt(x, z));
+  private readonly scattering = new Exodus();
   /** Three frigates onto Arrakeen's field, which is about 58 across, flags round its rim. */
   private readonly arrival = new Fleet({
     banners: true,
@@ -175,22 +218,42 @@ export class WorldProps {
   private readonly band = new FremenBand();
   private fallsPiece: Piece | null = null;
   private arrivalPiece: Piece | null = null;
-  /** The raid on Sietch Tabr: fire in its mouth and on the sand before it. */
-  private readonly raid = new Fires(
-    [
-      { x: 2, y: 3, z: 0, size: 8 },
-      { x: 16, y: 1, z: 9, size: 5 },
-      { x: 12, y: 1, z: -13, size: 5 },
-    ],
-    40,
-  );
+  private readonly raid = new SietchRaid();
   private raidPiece: Piece | null = null;
-  private readonly run = new SandtroutRun();
+  private readonly veterans = new VeteransQuarter();
+  private veteransPiece: Piece | null = null;
+  private readonly plot = new Conspiracy();
+  private readonly court = new ThroneHall();
+  private courtPiece: Piece | null = null;
+  private readonly rite = new TempleRite();
+  private readonly chamber = new BirthChamber();
+  private chamberPiece: Piece | null = null;
+  private readonly wakes = new HaytWakes();
+  private wakesPiece: Piece | null = null;
+  private readonly gate = new KeepGate();
+  private readonly dark = new Abomination();
+  private readonly tigers = new LazaTigers();
+  private readonly skin = new SandtroutSkin();
+  private readonly martyr = new PreacherFalls();
+  private readonly aerie = new AliasWindow();
+  private readonly accession = new Accession();
   private readonly wedding = new WeddingProcession({
     route: () => this.river.roadRoute(),
     heightAt: (x, z) => this.river.roadY(x, z),
   });
+  private readonly godEmperor = new GodEmperor();
   private readonly rakis = new RakisBurning();
+  private readonly sheeana = new SheeanaAndWorm();
+  private readonly gammu = new GammuKeep();
+  private readonly matres = new MatresLand();
+  private readonly teg = new TegAwakens();
+  private readonly lastWorm = new LastWorm();
+  private readonly newDesert = new NewDesert();
+  private readonly orders = new OneOrder();
+  private readonly escape = new NoShipEscape();
+  private readonly garden = new LastGarden();
+  /** What is underfoot where the last novels leave Arrakis. */
+  private readonly grounds = new Grounds();
   /** Where on the path the river's bridge is cut: halfway from the event before Leto's death. */
   private riverBreakT = Infinity;
   /** Pieces whose parts sit inside a wrapper: their own groups never go invisible. */
@@ -206,9 +269,9 @@ export class WorldProps {
     gravity: -4,
     drag: 2.2,
   });
-  private readonly dust = new Particles({ capacity: 2600, color: '#c8925c', gravity: 2.2, drag: 0.55 });
+  private readonly dust = new Particles({ capacity: 2600, color: '#dcb48a', gravity: 2.2, drag: 0.55 });
   /** Smoke from fires: dark, rising (negative gravity), slow to clear. */
-  private readonly smoke = new Particles({ capacity: 1600, color: '#2e2620', gravity: -1.6, drag: 0.3 });
+  private readonly smoke = new Particles({ capacity: 1600, color: '#4a3c33', gravity: -1.6, drag: 0.3 });
   private readonly spice = new Particles({
     capacity: 2200,
     color: '#ff7426',
@@ -223,10 +286,12 @@ export class WorldProps {
   private readonly frame = makeFrame();
   private readonly pathXZ: Float32Array;
   private presence = 1;
+  /** Where on the path the camera is looking, as of the last frame. */
+  private focusT = 0;
   private placement: Placement | null = null;
   private res: Resolved | null = null;
   private solved = false;
-  private sightlinesCleared = false;
+  private forestPlanted = false;
 
   constructor(
     private readonly path: GoldenPath,
@@ -249,7 +314,7 @@ export class WorldProps {
           piece.object = this.city.group;
           break;
         case 'imperial-camp':
-          piece.object = buildImperialCamp();
+          piece.object = this.camp.group;
           this.campPiece = piece;
           break;
         case 'harvester':
@@ -269,7 +334,9 @@ export class WorldProps {
           this.group.add(piece.creature.group);
           break;
         case 'jihad-fleet':
-          piece.object = this.fleet.group;
+          piece.object = this.war.group;
+          piece.holdFor = WAR_SEEN;
+          this.warPiece = piece;
           break;
         case 'keep':
           piece.object = buildKeep();
@@ -320,7 +387,12 @@ export class WorldProps {
           piece.fit = (c, q) => this.pilgrims.fit(c, q);
           break;
         case 'no-ship':
-          piece.object = this.noShip.group;
+          piece.object = this.escape.group;
+          piece.holdFor = ESCAPE_SEEN;
+          break;
+        case 'famine-times':
+          piece.object = this.famine.group;
+          piece.fit = (c) => this.famine.fit(c);
           break;
         case 'scattering-fleet':
           piece.object = this.scattering.group;
@@ -364,23 +436,114 @@ export class WorldProps {
           break;
         case 'sietch-raid':
           piece.object = this.raid.group;
+          piece.holdFor = RAID_SEEN;
           this.raidPiece = piece;
           break;
-        case 'sandtrout-run':
-          piece.object = this.run.group;
-          piece.fit = (c, q) => this.run.fit(c, q);
+        case 'stone-burner':
+          piece.object = this.veterans.group;
+          piece.holdFor = STONE_BURNER_SEEN;
+          this.veteransPiece = piece;
+          break;
+        case 'conspiracy':
+          piece.object = this.plot.group;
+          break;
+        case 'throne-hall':
+          piece.object = this.court.group;
+          piece.holdFor = COURT_SEEN;
+          this.courtPiece = piece;
+          break;
+        case 'temple-rite':
+          piece.object = this.rite.group;
+          break;
+        case 'birth-chamber':
+          piece.object = this.chamber.group;
+          piece.holdFor = BIRTH_SEEN;
+          this.chamberPiece = piece;
+          break;
+        case 'hayt-wakes':
+          piece.object = this.wakes.group;
+          piece.holdFor = WAKES_SEEN;
+          this.wakesPiece = piece;
+          break;
+        case 'keep-gate':
+          piece.object = this.gate.group;
+          break;
+        case 'abomination':
+          piece.object = this.dark.group;
+          piece.holdFor = ABOMINATION_SEEN;
+          break;
+        case 'laza-tigers':
+          piece.object = this.tigers.group;
+          piece.fit = (c, q) => this.tigers.fit(c, q);
+          piece.holdFor = TIGERS_SEEN;
+          break;
+        case 'sandtrout-skin':
+          piece.object = this.skin.group;
+          piece.fit = (c, q) => this.skin.fit(c, q);
+          piece.holdFor = SKIN_SEEN;
+          break;
+        case 'preacher-falls':
+          piece.object = this.martyr.group;
+          piece.holdFor = MARTYR_SEEN;
+          break;
+        case 'alias-window':
+          piece.object = this.aerie.group;
+          piece.holdFor = WINDOW_SEEN;
+          break;
+        case 'accession':
+          piece.object = this.accession.group;
+          piece.holdFor = ACCESSION_SEEN;
           break;
         case 'wedding':
           piece.object = this.wedding.group;
           // In the river's frame (a site in it), which is laid out first.
           piece.fit = (c, q) => this.wedding.fit(c, q);
           break;
+        case 'god-emperor':
+          piece.object = this.godEmperor.group;
+          break;
         case 'rakis-burning':
           piece.object = this.rakis.group;
           break;
+        case 'sheeana-dances':
+          piece.object = this.sheeana.group;
+          piece.holdFor = SHEEANA_SEEN;
+          break;
+        case 'gammu-keep':
+          piece.object = this.gammu.group;
+          break;
+        case 'matres-landing':
+          piece.object = this.matres.group;
+          piece.holdFor = MATRES_SEEN;
+          break;
+        case 't-probe':
+          piece.object = this.teg.group;
+          piece.holdFor = TEG_SEEN;
+          break;
+        case 'last-worm':
+          piece.object = this.lastWorm.group;
+          piece.holdFor = LAST_WORM_SEEN;
+          break;
+        case 'new-desert':
+          piece.object = this.newDesert.group;
+          piece.holdFor = CHAPTERHOUSE_SEEN;
+          break;
+        case 'one-order':
+          piece.object = this.orders.group;
+          piece.holdFor = ORDERS_SEEN;
+          break;
+        case 'last-garden':
+          piece.object = this.garden.group;
+          piece.holdFor = GARDEN_SEEN;
+          break;
       }
       if (spec.label && labeler) {
-        piece.labelObj = labeler(spec.label.title, spec.label.sub, () => this.amount(piece) > 0.6);
+        const { title, sub, before, after } = spec.label;
+        const early = () => this.focusT < (piece.own?.[0] ?? -Infinity);
+        const late = () => !!after && piece === this.warPiece && this.war.over;
+        piece.labelObjs = [labeler(title, sub, () => this.amount(piece) > 0.6 && !(before && early()) && !late())];
+        if (after) piece.labelObjs.push(labeler(after.title, after.sub, () => this.amount(piece) > 0.6 && late()));
+        if (before) piece.labelObjs.push(labeler(title, before, () => this.amount(piece) > 0.6 && early()));
       }
       if (piece.hold && !piece.holdFor) throw new Error(`${spec.kind} holds the tour but does not say for how long`);
       this.pieces.push(piece);
@@ -389,6 +552,7 @@ export class WorldProps {
     if (!blow) throw new Error('SET_PIECES needs a spice-blow');
     this.blow = blow;
 
+    castShadows(this.group);
     this.group.add(this.dust.points, this.smoke.points, this.spice.points, this.exhaust.points);
 
     // Path outline for clearance tests.
@@ -445,9 +609,10 @@ export class WorldProps {
   /**
    * Points over the ground each of an event's scenes stands on, a few per footprint circle, for
    * checking what its camera actually sees. Leaves out what is meant to be out of frame: pieces
-   * on the camera's side that the camera does not turn to.
+   * on the camera's side that the camera does not turn to. `plays`: it is a scene that plays out,
+   * and the others are what stands round it.
    */
-  sceneSamples(eventId: string): { kind: string; points: THREE.Vector3[] }[] {
+  sceneSamples(eventId: string): { kind: string; plays: boolean; points: THREE.Vector3[] }[] {
     return this.pieces
       .filter((p) => p.event === eventId && p.base && (p.side !== 'near' || p.turn))
       .map((p) => {
@@ -456,14 +621,22 @@ export class WorldProps {
           const v = new THREE.Vector3(c.x, 0, c.z).applyQuaternion(quat).add(center);
           return { x: v.x, z: v.z, r: c.r };
         });
-        return { kind: p.kind, points: samplePoints(circles, p.grounded ? undefined : center.y) };
+        return { kind: p.kind, plays: p.hold !== undefined, points: samplePoints(circles, p.grounded ? undefined : center.y, p.raise) };
       });
   }
 
-  /** Where the camera should turn to look when this event is chosen, if a scene asks for it. */
-  turnTarget(eventId: string): THREE.Vector3 | null {
+  /**
+   * Where the camera should go to look when this event is chosen, if a scene asks for it: the
+   * scene's place and the way it faces (its +X, levelled). None on true scale, where the scenes
+   * are under the sand.
+   */
+  turnTarget(eventId: string): { at: THREE.Vector3; facing: THREE.Vector3 } | null {
+    if (this.presence < 0.5) return null;
     const piece = this.pieces.find((p) => p.event === eventId && p.turn && p.base);
-    return piece?.base ? piece.base.center.clone() : null;
+    if (!piece?.base) return null;
+    const at = piece.base.center.clone();
+    const facing = new THREE.Vector3(1, 0, 0).applyQuaternion(piece.base.quat).setY(0).normalize();
+    return { at, facing };
   }
 
   /** The path's parameter at its nearest point to (x, z), as the camera's focus would find it. */
@@ -553,10 +726,10 @@ export class WorldProps {
       // How much of the piece, and of every scene inside it, is in clear view when its event is
       // chosen with the card open: on screen, beside the card and out from under the labels.
       const inView = (center: THREE.Vector3, circles: Circle[]): number => {
-        let q = viewOf(piece.event)?.share(samplePoints(circles, piece.grounded ? undefined : pos.y + (piece.lift ?? 0))) ?? 1;
+        let q = viewOf(piece.event)?.share(samplePoints(circles, piece.grounded ? undefined : pos.y + (piece.lift ?? 0), piece.raise)) ?? 1;
         for (const g of guests) {
           const at = center.clone().addScaledVector(along, g.site!.x).addScaledVector(away, -g.site!.z);
-          q = Math.min(q, viewOf(g.event)?.share(samplePoints(this.worldCircles(at, along, away, g.footprint))) ?? 1);
+          q = Math.min(q, viewOf(g.event)?.share(samplePoints(this.worldCircles(at, along, away, g.footprint), undefined, g.raise)) ?? 1);
         }
         return q;
       };
@@ -636,7 +809,10 @@ export class WorldProps {
         taken.push({ x: c.x, z: c.z, r: reach });
       }
     }
-    if (rocks.length) this.group.add(buildOutcrops(rocks, duneHeight));
+    if (!rocks.length) return;
+    const rock = buildOutcrops(rocks, duneHeight);
+    castShadows(rock);
+    this.group.add(rock);
   }
 
   /**
@@ -655,6 +831,8 @@ export class WorldProps {
       const k = ts.indexOf(t);
       piece.own = around(k, 0);
       if (piece.moment !== undefined) piece.window = around(k, piece.moment);
+      const lingers = piece.lingers === undefined ? undefined : p.events.get(piece.lingers)?.t;
+      piece.lingersTo = lingers === undefined ? undefined : around(ts.indexOf(lingers), 0)[1];
     }
   }
 
@@ -665,10 +843,13 @@ export class WorldProps {
    */
   private sightlines(p: Placement): Sightline[] {
     const out: Sightline[] = [];
+    const death = p.events.get('leto-death')?.t;
     for (const piece of this.pieces) {
       const t = p.events.get(piece.event)?.t;
       const base = piece.base;
       if (t === undefined || !base || piece.moment === undefined || piece.side === 'near' || !piece.grounded) continue;
+      // What comes after his death is seen among dead wood, and has no way cut to it through the living.
+      if (death !== undefined && t > death) continue;
       const from = this.path.frameAt(t, this.frame).pos;
       const extent = Math.max(...piece.footprint.map((c) => Math.hypot(c.x, c.z) + c.r));
       out.push({
@@ -681,6 +862,51 @@ export class WorldProps {
     return out;
   }
 
+  /**
+   * Leto II's forest goes in once everything that stands in it has its place: off the ground of his
+   * court and the road, out of the river and the Sareer, and out of the way between each event and
+   * its scenes, so that they can be seen.
+   */
+  private plantForest(p: Placement): void {
+    const x = (id: string) => this.path.frameAt(p.events.get(id)?.t ?? 1, this.frame).pos.x;
+    const wall = this.citadelPiece?.base?.center;
+    const clearings: Clearing[] = [];
+    for (const piece of this.pieces) {
+      const { base } = piece;
+      if (!base || piece.site || !piece.grounded || piece.moment === undefined || !piece.eras.includes('god-emperor')) continue;
+      for (const c of piece.footprint) {
+        const at = new THREE.Vector3(c.x, 0, c.z).applyQuaternion(base.quat).add(base.center);
+        clearings.push({ x: at.x, z: at.z, r: c.r + 8 });
+      }
+    }
+    // And out of the way of the bridge, which everything after his long peace leads to.
+    const views = this.sightlines(p);
+    const { course, roadEnds } = this.river;
+    if (course && roadEnds) {
+      const bridge = Array.from({ length: 60 }, (_, i) => roadEnds[0].clone().lerp(roadEnds[1], i / 59)).reduce((a, b) =>
+        polylineDistance(b.x, b.y, course.points) < polylineDistance(a.x, a.y, course.points) ? b : a,
+      );
+      for (const id of ['arrakis-green', 'siona', 'hwi-noree', 'leto-death']) {
+        const t = p.events.get(id)?.t;
+        if (t === undefined) continue;
+        const { pos } = this.path.frameAt(t, this.frame);
+        views.push({ from: new THREE.Vector2(pos.x, pos.z), to: bridge, near: 16, far: 46 });
+      }
+    }
+    this.desert.plantForest({
+      reign: [x('god-emperor-reign'), x('leto-death')],
+      river: this.river.course,
+      road: this.river.roadEnds,
+      sareer: wall ? { x: wall.x, z: wall.z, r: SareerCitadel.RADIUS + 10 } : null,
+      clearings,
+      sightlines: views,
+    });
+  }
+
+  private pieceOf(kind: PieceKind): Piece | null {
+    return this.pieces.find((p) => p.kind === kind) ?? null;
+  }
+
   /** Whether the camera has come to rest on this piece's own event. */
   private arrivedAt(piece: Piece | null, focusT: number, settled: boolean): boolean {
     const own = piece?.own;
@@ -691,6 +917,7 @@ export class WorldProps {
     this.placement = p;
     this.res = res;
     this.moments(p);
+    this.grounds.layout(p, res);
     // Spots are solved once, on the story-scale layout the app starts with. Story-scale positions
     // of every anchor here are the same under both reckonings, and on true scale the pieces are
     // sunk out of sight, so there is nothing to re-solve and nothing hops around mid-morph.
@@ -704,7 +931,7 @@ export class WorldProps {
         // Stands inside its host, on the host's ground and in its frame.
         const host = this.pieces.find((h) => h.kind === piece.site!.in)?.base;
         if (!host) continue;
-        const center = new THREE.Vector3(piece.site.x, 0, piece.site.z).applyQuaternion(host.quat).add(host.center);
+        const center = new THREE.Vector3(piece.site.x, piece.site.y ?? 0, piece.site.z).applyQuaternion(host.quat).add(host.center);
         piece.base = { center, quat: host.quat.clone() };
         piece.fit?.(center, piece.base.quat);
         continue;
@@ -738,10 +965,9 @@ export class WorldProps {
       const k = t === undefined ? -1 : ts.indexOf(t);
       this.riverBreakT = k > 0 ? (ts[k - 1] + ts[k]) / 2 : -Infinity;
     }
-    // The forest stays out of the way between each event and its scenes, so they can be seen.
-    if (!this.sightlinesCleared && this.solved) {
-      this.sightlinesCleared = true;
-      this.desert.setSightlines(this.sightlines(p));
+    if (!this.forestPlanted && this.solved) {
+      this.forestPlanted = true;
+      this.plantForest(p);
     }
     // The Fremen ride from the breach at the Emperor's camp, wherever placement put the two.
     if (this.breachPiece?.base && this.campPiece?.base) this.breach.aim(this.campPiece.base.center);
@@ -756,13 +982,14 @@ export class WorldProps {
 
   /** Put every piece where its base, presence and era visibility say; cheap enough per frame. */
   private apply(): void {
-    const pads: Pad[] = [];
+    const pads: (Pad & { shown: number })[] = [];
     for (const piece of this.pieces) {
       if (!piece.base) continue;
       const k = this.amount(piece);
       if (piece.creature) piece.creature.setPresence(k);
-      if (piece.pad && pads.length < MAX_PADS && k > 0.001) {
+      if (piece.pad && k > 0.001) {
         pads.push({
+          shown: k,
           x: piece.base.center.x,
           z: piece.base.center.z,
           radius: (piece.padRadius ?? piece.footprint[0]?.r ?? 20) * k,
@@ -785,22 +1012,26 @@ export class WorldProps {
         o.scale.setScalar(0.25 + 0.75 * k);
       }
       o.visible = k > 0.01;
-      if (piece.labelObj && piece.label) {
-        piece.labelObj.position.copy(o.position).y += piece.label.height * o.scale.y;
-      }
+      if (piece.label) for (const l of piece.labelObjs ?? []) l.position.copy(o.position).y += piece.label.height * o.scale.y;
     }
-    this.desert.setPads(pads);
+    this.desert.setPads(foremostPads(pads));
     const cp = this.citadelPiece;
     const ck = cp?.base ? this.amount(cp) : 0;
-    this.desert.setDesertPatch(
-      cp?.base && ck > 0.001
-        ? { x: cp.base.center.x, z: cp.base.center.z, radius: (SareerCitadel.RADIUS + 10) * ck, amount: ck }
-        : null,
-    );
+    // The other patch of sand in a green country is the one the Bene Gesserit let into their orchards.
+    const dp = this.pieceOf('new-desert');
+    const dk = dp?.base ? this.amount(dp) : 0;
+    if (dp?.base && dk > 0.001) {
+      const at = new THREE.Vector3(SAND.x, 0, SAND.z).applyQuaternion(dp.base.quat).add(dp.base.center);
+      this.desert.setDesertPatch({ x: at.x, z: at.z, radius: this.newDesert.reach * dk, amount: 1 });
+    } else
+      this.desert.setDesertPatch(
+        cp?.base && ck > 0.001
+          ? { x: cp.base.center.x, z: cp.base.center.z, radius: (SareerCitadel.RADIUS + 10) * ck, amount: ck }
+          : null,
+      );
     // The river's channel is cut only while it is in view: Rakis, later, is desert again.
     const rk = this.riverPiece ? this.amount(this.riverPiece) : 0;
     this.desert.setRiver(this.river.course && rk > 0.001 ? { ...this.river.course, amount: rk } : null);
-    // The forest is cleared along the Royal Road while the river is there.
     this.desert.setRoad(this.river.roadEnds, rk);
   }
 
@@ -819,6 +1050,30 @@ export class WorldProps {
     if (vi === undefined || vii === undefined || ix === undefined) return 0;
     const ramp = (a: number, b: number, x: number) => THREE.MathUtils.clamp((x - a) / Math.max(b - a, 1e-6), 0, 1);
     return ramp(vi, vii, focusT) * (1 - ramp(ix, ix + (ix - vii) * 0.3, focusT));
+  }
+
+  /**
+   * How far the green spreads before and after its own stretch of the path. From inside his reign it
+   * goes to the horizon every way one looks, and the Sareer is the last of the sand; before and
+   * after, it keeps to its own time.
+   */
+  private greenReach(focusT: number): [number, number] {
+    const t = (id: string) => this.placement?.events.get(id)?.t;
+    const [before, first, last, scattering, after] = [t('leto-ascends'), t('god-emperor-reign'), t('leto-death'), t('scattering'), t('sheeana')];
+    if (before === undefined || first === undefined || last === undefined || scattering === undefined || after === undefined) return [0, 0];
+    const ramp = THREE.MathUtils.smoothstep;
+    const k = this.presence * ramp(focusT, before, first);
+    const over = 1 - ramp(focusT, last, scattering);
+    // What is dead of it still lies about at the Scattering, a little way on from there.
+    return [0.14 * k * over, k * (0.03 + 0.06 * over) * (1 - ramp(focusT, scattering, after))];
+  }
+
+  /** How far the desert has taken the green back by now: from Leto II's death on, all the way by Heretics of Dune. */
+  private drought(focusT: number): number {
+    const t = (id: string) => this.placement?.events.get(id)?.t;
+    const [death, famine, scattering, after] = [t('leto-death'), t('famine-times'), t('scattering'), t('sheeana')];
+    if (death === undefined || famine === undefined || scattering === undefined || after === undefined) return 0;
+    return droughtAt(focusT, { death, famine, scattering, after });
   }
 
   /** Green from the start of Leto II's reign, full by the novel's time, fading in the Famine Times. */
@@ -855,8 +1110,14 @@ export class WorldProps {
     return this.res.eras[i]?.id ?? null;
   }
 
+  /** Whether scenes may flash and lurch: not for whoever has asked their machine for less motion. */
+  setMotion(full: boolean): void {
+    this.veterans.gentle = !full;
+  }
+
   /** `settled`: the camera is at rest (not riding to an event), so scenes that play from the viewer's arrival can begin. */
   update(time: number, dt: number, focusT: number, viewportHeight: number, pixelRatio: number, settled = true): void {
+    this.focusT = focusT;
     const era = this.focusEra(focusT);
     const slow = Math.min(dt * 1.4, 1);
     // A moment's scene has only the back half of the ride to its event to come up in, under a
@@ -866,7 +1127,8 @@ export class WorldProps {
     for (const piece of this.pieces) {
       const w = piece.window;
       const near = !w || (focusT >= w[0] && focusT <= w[1]);
-      const target = era !== null && piece.eras.includes(era) && near ? 1 : 0;
+      const late = piece.lingersTo !== undefined && focusT > piece.own![0] && focusT <= piece.lingersTo;
+      const target = (era !== null && piece.eras.includes(era) && near) || late ? 1 : 0;
       const ease = w ? quick : slow;
       piece.vis = (piece.vis ?? 0) + (target - (piece.vis ?? 0)) * ease;
       if (Math.abs(target - piece.vis) < 1e-3) piece.vis = target;
@@ -877,17 +1139,17 @@ export class WorldProps {
     for (const h of this.heighliners) h.update(time);
     if (this.city.group.visible) this.city.update(time);
     this.harvester.update(time, dt, this.dust, this.spice);
-    this.fleet.update(time, dt, this.dust, this.exhaust);
+    this.war.update(time, dt, this.dust, this.exhaust, this.arrivedAt(this.warPiece, focusT, settled));
     this.storm.update(time, dt, this.dust);
-    this.breach.update(dt, this.dust, this.exhaust, this.arrivedAt(this.breachPiece, focusT, settled));
+    this.breach.update(time, dt, this.dust, this.spice, this.smoke, this.arrivedAt(this.breachPiece, focusT, settled));
     if (this.wrapped.get(this.thumper.group)?.visible) this.thumper.update(time, this.dust);
     this.walk.update(time);
     this.river.update(time);
     if (this.wrapped.get(this.smugglers.group)?.visible) this.smugglers.update(time + 40, dt, this.dust, this.spice);
     this.sietch.update(time);
     this.pilgrims.update(time);
-    this.noShip.update(time);
-    this.scattering.update(time + 7, dt, this.dust, this.exhaust);
+    this.famine.update(time, dt, this.smoke, this.spice);
+    this.scattering.update(time, dt, this.dust, this.exhaust);
     this.arrival.update(time, dt, this.dust, this.exhaust, this.arrivedAt(this.arrivalPiece, focusT, settled));
     this.preacher.update(time);
     this.falls.update(time, dt, this.smoke, this.spice, this.dust, this.exhaust, this.arrivedAt(this.fallsPiece, focusT, settled));
@@ -896,12 +1158,36 @@ export class WorldProps {
     this.shield.update(time, dt, this.arrivedAt(this.shieldPiece, focusT, settled));
     this.crossing.update(time, dt, this.dust, this.arrivedAt(this.crossingPiece, focusT, settled));
     this.band.update(time);
-    this.raid.update(time, dt, this.smoke, this.spice);
+    this.raid.update(time, dt, this.smoke, this.spice, this.dust, this.exhaust, this.arrivedAt(this.raidPiece, focusT, settled));
     // The band of Fremen is not coming home while the sietch burns.
     this.sietch.band.group.visible = !this.raidPiece || this.amount(this.raidPiece) < 0.5;
-    this.run.update(time, dt, this.dust);
+    this.veterans.update(time, dt, this.dust, this.smoke, this.exhaust, this.arrivedAt(this.veteransPiece, focusT, settled));
+    this.plot.update(time);
+    this.court.update(time, dt, this.arrivedAt(this.courtPiece, focusT, settled));
+    this.rite.update(time);
+    // The two scenes at the sietch share the rock: once Paul is out on the ledge he is not in the room.
+    this.chamber.update(time, dt, this.arrivedAt(this.chamberPiece, focusT, settled));
+    this.wakes.update(time, dt, this.arrivedAt(this.wakesPiece, focusT, settled));
     this.wedding.update(time);
+    this.godEmperor.update(time);
     this.rakis.update(time, dt, this.smoke, this.spice, this.exhaust);
+    const come = (kind: PieceKind) => this.arrivedAt(this.pieceOf(kind), focusT, settled);
+    this.gate.update(time);
+    this.dark.update(time, dt, come('abomination'));
+    this.tigers.update(time, dt, this.dust, come('laza-tigers'));
+    this.skin.update(time, dt, this.dust, come('sandtrout-skin'));
+    this.martyr.update(time, dt, this.dust, come('preacher-falls'));
+    this.aerie.update(time, dt, come('alias-window'));
+    this.accession.update(time, dt, come('accession'));
+    this.sheeana.update(time, dt, this.dust, come('sheeana-dances'));
+    this.gammu.update(time);
+    this.matres.update(time, dt, this.dust, come('matres-landing'));
+    this.teg.update(dt, come('t-probe'));
+    this.lastWorm.update(time, dt, this.dust, this.smoke, this.spice, this.exhaust, come('last-worm'));
+    this.newDesert.update(time, dt, this.dust, come('new-desert'));
+    this.orders.update(time, dt, come('one-order'));
+    this.escape.update(time, dt, this.dust, this.exhaust, come('no-ship'));
+    this.garden.update(time, dt, come('last-garden'));
     this.river.setBroken(focusT >= this.riverBreakT);
     for (const piece of this.pieces) piece.creature?.update(dt, duneHeight, this.dust);
 
@@ -922,13 +1208,18 @@ export class WorldProps {
     const before = this.placement?.events.get('teg-awakens')?.t;
     const scorchVis =
       burnt === undefined || before === undefined ? 0 : THREE.MathUtils.clamp((focusT - before) / Math.max(burnt - before, 1e-6), 0, 1);
-    this.desert.setEcologyVisibility(this.greenVisibility(focusT), scorchVis);
+    const drought = this.drought(focusT);
+    this.desert.setEcologyVisibility(this.greenVisibility(focusT), scorchVis, this.greenReach(focusT), drought);
+    this.river.setDrought(drought);
+    const ground = this.grounds.at(focusT);
+    this.desert.setElsewhere(ground.green * this.presence, ground.dry);
 
-    // Spice in the air follows the era the camera is looking at.
+    // Spice in the air follows the era the camera is looking at; and there is none but on Arrakis.
     if (era !== null) {
       let level = SPICE_BY_ERA[era] ?? 0.2;
       const scorched = this.placement?.events.get('rakis-destroyed')?.t;
       if (scorched !== undefined && era === 'return' && focusT > scorched) level = 0.25;
+      if (ground.green > 0) level = 0;
       this.desert.setSpice(level * (0.35 + 0.65 * this.presence));
     }
   }

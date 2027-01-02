@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { fbm } from '../noise';
+import { surface } from './surface';
 
 export interface RidgeOptions {
   length: number;
@@ -32,7 +33,9 @@ export function ridgeAt(x: number, z: number, { length, depth, gap = 0 }: RidgeO
 
 /** Darkens rock toward scorched by a per-vertex `aBurn` times `uBurn`, so a blast can spread it. */
 function scorchable(mat: THREE.MeshStandardMaterial, burn: { value: number }, strength: number): void {
-  mat.onBeforeCompile = (shader) => {
+  const grain = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    grain.call(mat, shader, renderer);
     shader.uniforms.uBurn = burn;
     shader.uniforms.uScorched = { value: SCORCHED };
     shader.vertexShader = shader.vertexShader
@@ -45,6 +48,7 @@ function scorchable(mat: THREE.MeshStandardMaterial, burn: { value: number }, st
         `#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, uScorched, vBurn * ${strength.toFixed(2)} * uBurn);`,
       );
   };
+  mat.customProgramCacheKey = () => `scorch-${strength}`;
 }
 
 /**
@@ -67,7 +71,7 @@ export function buildRidge(opts: RidgeOptions, burn?: { value: number }): THREE.
   }
   ridge.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   ridge.computeVertexNormals();
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
+  const mat = surface({ grain: 'stone', scale: 3.4, dust: 0.5, vertexColors: true, roughness: 1, flatShading: true });
   if (burn) {
     ridge.setAttribute('aBurn', new THREE.BufferAttribute(burns, 1));
     scorchable(mat, burn, 0.85);
@@ -103,11 +107,12 @@ export function buildPlug(opts: RidgeOptions, collapse: { value: number }, burn:
   geo.setAttribute('aDelay', new THREE.BufferAttribute(delay, 1));
   geo.setAttribute('aBurn', new THREE.BufferAttribute(burns, 1));
   geo.computeVertexNormals();
-  const mat = new THREE.MeshStandardMaterial({ color: ROCK, roughness: 1, flatShading: true });
+  const mat = surface({ grain: 'stone', scale: 3.4, dust: 0.5, color: ROCK, roughness: 1, flatShading: true });
   scorchable(mat, burn, 0.6);
   const scorch = mat.onBeforeCompile;
+  mat.customProgramCacheKey = () => 'scorch-plug';
   mat.onBeforeCompile = (shader, renderer) => {
-    scorch(shader, renderer);
+    scorch.call(mat, shader, renderer);
     shader.uniforms.uCollapse = collapse;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aRest;\nattribute float aDelay;\nuniform float uCollapse;')

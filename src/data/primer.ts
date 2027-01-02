@@ -29,5 +29,5 @@ export const PRIMER = {
       text: 'Arrakis truly belongs to the Fremen, the desert people the Empire overlooks, and to the giant sandworms of the deep desert. The Bene Gesserit sisterhood has long since planted a legend of a messiah among them. The Duke has a son, Paul, who is fifteen.',
     },
   ] satisfies PrimerSection[],
-  close: "Herbert's six novels follow what comes of it, over five thousand years.",
+  close: "Herbert's six novels follow what comes of it, over five thousand years. He meant them as a warning about heroes.",
 };

@@ -16,12 +16,12 @@ export interface SkyPalette {
   hemi: number;
   sun: THREE.Color;
   sunIntensity: number;
-  /** The cool fill from the moons' side. */
+  /** The cool fill from across the view, opposite the sun. */
   fill: THREE.Color;
   fillIntensity: number;
 }
 
-export type SkyName = 'dusk' | 'green' | 'burning' | 'cold';
+export type SkyName = 'dusk' | 'green' | 'wan' | 'gammu' | 'burning' | 'cold' | 'beyond';
 
 const palette = (p: {
   zenith: string;
@@ -59,37 +59,65 @@ export const SKIES: Record<SkyName, SkyPalette> = {
     horizon: '#8a4d45',
     sunGlow: '#ff9a52',
     fog: '#6a3f45',
-    hemi: ['#8c7bb3', '#4a2a1c', 1.1],
-    sun: ['#ffad70', 2.6],
-    fill: ['#7f8fd6', 0.45],
+    hemi: ['#8c7bb3', '#5a3322', 0.95],
+    sun: ['#ffad70', 4.0],
+    fill: ['#9a96cf', 1.1],
   }),
   /**
-   * Leto II's green Arrakis: rain and open water, so the dust is gone from the air and a damp olive
+   * Leto II's green Arrakis: rain and open water, so the dust is gone from the air and a damp green
    * haze hangs over the forest instead, under a softer, yellower sun.
    */
   green: palette({
     zenith: '#060a0e',
-    mid: '#1d2b2e',
-    horizon: '#717a52',
+    mid: '#1f343a',
+    horizon: '#74866f',
     sunGlow: '#e2aa5a',
-    fog: '#4d5a45',
+    fog: '#465a4e',
     hemi: ['#93a69c', '#2e3a22', 1.15],
-    sun: ['#ffcb8c', 2.35],
-    fill: ['#8ea3c6', 0.5],
+    sun: ['#ffcb8c', 3.5],
+    fill: ['#9fb0c0', 1.1],
+  }),
+  /**
+   * The Famine Times: no rain any more, and the soil of a dead garden in the air. A bleached, yellow
+   * pall, the sun pale behind it, and little blue left overhead.
+   */
+  wan: palette({
+    zenith: '#0e0c0f',
+    mid: '#3a3130',
+    horizon: '#94795a',
+    sunGlow: '#e0b074',
+    fog: '#6c5846',
+    hemi: ['#a89a88', '#4d3b2a', 1.1],
+    sun: ['#ffd09a', 3.3],
+    fill: ['#a39c96', 1.0],
+  }),
+  /**
+   * Gammu, which was the Harkonnens' Giedi Prime: a world of trees again after them, but the air never
+   * quite came clean. A low grey-green overcast, with the light coming in under it.
+   */
+  gammu: palette({
+    zenith: '#080b0e',
+    mid: '#262f33',
+    horizon: '#6f7568',
+    sunGlow: '#d3a468',
+    fog: '#4b524c',
+    hemi: ['#98a39d', '#343527', 1.15],
+    sun: ['#ffdcae', 3.4],
+    fill: ['#9aa9b8', 1.0],
   }),
   /**
    * Rakis burning under the Honored Matres' attack: smoke over the whole sky, the sun a red coal
    * through it, the ground lit from below by fire.
    */
   burning: palette({
-    zenith: '#0b0405',
-    mid: '#2d0f0c',
-    horizon: '#9c3519',
-    sunGlow: '#ff5a1e',
-    fog: '#4c1e16',
-    hemi: ['#8c4a38', '#4a170a', 1.0],
-    sun: ['#ff7438', 2.3],
-    fill: ['#6c5272', 0.3],
+    zenith: '#0a0507',
+    mid: '#26120f',
+    horizon: '#8f4026',
+    sunGlow: '#ff7030',
+    fog: '#43231c',
+    hemi: ['#86594e', '#42190d', 1.0],
+    sun: ['#ff945a', 3.4],
+    fill: ['#84707c', 0.85],
   }),
   /**
    * Chapterhouse: the Bene Gesserit's own world, far from Arrakis, its new desert only just
@@ -102,8 +130,22 @@ export const SKIES: Record<SkyName, SkyPalette> = {
     sunGlow: '#d4b09c',
     fog: '#4a5063',
     hemi: ['#8f9dc9', '#3a3431', 1.1],
-    sun: ['#ffe2c4', 2.3],
-    fill: ['#90a5e2', 0.6],
+    sun: ['#ffe2c4', 3.4],
+    fill: ['#9cace0', 1.0],
+  }),
+  /**
+   * Wherever the old couple's garden is, on the last page: no place the saga names. A clear, still
+   * evening, going from peach to a deep blue in which what they have hung up there can be seen.
+   */
+  beyond: palette({
+    zenith: '#050816',
+    mid: '#16244a',
+    horizon: '#a2766f',
+    sunGlow: '#e8a56c',
+    fog: '#5c5468',
+    hemi: ['#94a0cc', '#443a30', 1.15],
+    sun: ['#ffd2a0', 3.5],
+    fill: ['#98a6dc', 1.05],
   }),
 };
 
@@ -111,31 +153,43 @@ export const SKIES: Record<SkyName, SkyPalette> = {
  * Where the light changes, in story order: from the start of an era, or from the stretch of path
  * nearer an event than the one before it. Each holds until the next.
  */
-export const SKY_CHANGES: { from: { era: string } | { event: string }; sky: SkyName }[] = [
+export const SKY_CHANGES: { from: From; sky: SkyName }[] = [
   { from: { era: 'before-jihad' }, sky: 'dusk' },
   { from: { era: 'god-emperor' }, sky: 'green' },
-  // The Famine Times: the rain stops and the desert comes back.
-  { from: { era: 'scattering' }, sky: 'dusk' },
+  // The Famine Times: the rain stops, and the wind has the soil.
+  { from: { era: 'scattering' }, sky: 'wan' },
+  // The desert is back.
+  { from: { event: 'scattering' }, sky: 'dusk' },
+  // Off Rakis, to Gammu and back.
+  { from: { event: 'heretics-ghola' }, sky: 'gammu' },
   { from: { event: 'rakis-destroyed' }, sky: 'burning' },
   { from: { event: 'chapterhouse-desert' }, sky: 'cold' },
+  { from: { event: 'daniel-and-marty' }, sky: 'beyond' },
 ];
 
-/** The changes placed on the path, as t, in order. */
-export function skyStops(p: Placement, res: Resolved): { t: number; sky: SkyName }[] {
+/** Where a stretch begins. */
+export type From = { era: string } | { event: string };
+
+/** Changes that each hold until the next, placed on the path, as t, in order. */
+export function placed<T extends { from: From }>(changes: readonly T[], p: Placement, res: Resolved): (T & { t: number })[] {
   const ts = [...p.events.values()].map((e) => e.t).sort((a, b) => a - b);
-  const stops = SKY_CHANGES.flatMap(({ from, sky }) => {
+  const stops = changes.flatMap((change) => {
+    const { from } = change;
     if ('era' in from) {
       const i = res.eras.findIndex((e) => e.id === from.era);
-      return i < 0 ? [] : [{ t: i === 0 ? -Infinity : p.eras[i], sky }];
+      return i < 0 ? [] : [{ ...change, t: i === 0 ? -Infinity : p.eras[i] }];
     }
     const t = p.events.get(from.event)?.t;
     if (t === undefined) return [];
-    // Halfway from the event before, as scenes do, so the light has turned by the time it arrives.
+    // Halfway from the event before, as scenes do, so all has turned by the time it arrives.
     const k = ts.indexOf(t);
-    return [{ t: k > 0 ? (ts[k - 1] + t) / 2 : -Infinity, sky }];
+    return [{ ...change, t: k > 0 ? (ts[k - 1] + t) / 2 : -Infinity }];
   });
   return stops.sort((a, b) => a.t - b.t);
 }
+
+/** The changes of light placed on the path, as t, in order. */
+export const skyStops = (p: Placement, res: Resolved): { t: number; sky: SkyName }[] => placed(SKY_CHANGES, p, res);
 
 /** Which light a point on the path is under. */
 export function skyAt(stops: { t: number; sky: SkyName }[], t: number): SkyName {
