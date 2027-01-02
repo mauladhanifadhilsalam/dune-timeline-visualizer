@@ -236,7 +236,16 @@ npm run e2e       # browser tests against the build (see Tests below)
   are looking, metal and water reflect it, dust and smoke are lit by it, and the low sun throws long shadows
   over rippled sand. Surfaces (rock, plaster, riveted hull, worm hide) are drawn in the shader
   (`src/scene/props/surface.ts`), so there is no texture to download. On a machine that cannot keep up, the
-  scene gives up some sharpness, then the shadows, and does not take them back (`src/scene/pace.ts`).
+  scene gives up some sharpness, then the shadows, and takes them back only if that gained nothing
+  (`src/scene/pace.ts`).
+- **Ready before it is seen.** The scene needs well over a hundred shaders, and a browser stops everything to
+  build one it meets unprepared, worst on Windows. So they are built in the background: what the title card
+  stands before, then the rest while you read it; a link straight to one event, and the map, wait for theirs
+  (`src/scene/warm.ts`).
+- **If it is slow on a fast computer.** The help dialog ends with what is drawing the scene and how many
+  frames a second it manages. On Windows, Chrome draws with whichever graphics processor the system has given
+  it, which on a laptop with two is often the slower, and no page can change that. To choose the faster: Settings,
+  System, Display, Graphics, add the browser, High performance, and start the browser again.
 - **The map of Arrakis.** The Map button (or `M`) swaps the path for the planet's north polar regions from
   high in the air, after the map Dorothy de Fontaine drew for *Dune* and the book's Cartographic Notes: one
   broad highland, its outer edge the Shield Wall, from Sietch Tabr round to Gara Kulon, Pasty Mesa and False
@@ -329,7 +338,8 @@ src/
   timeline/      reckoning resolution, story/true time scales, placement morphing, formatting
   scene/         Three.js: desert (terrain shader, spice motes), Leto II's forest (what grows where,
                  and the trees), the ecology and the air they share, sky and moons, the path,
-                 the ground of the other worlds, markers and labels, camera, frame-rate watch
+                 the ground of the other worlds, markers and labels, camera, frame-rate watch,
+                 shaders built ahead
   scene/map/     the map of Arrakis: relief (heights from the book's features), the ground and its shader,
                  the towns and sietches, and the model
   scene/props/   set pieces: catalog (what stands where and when), placement solver, heighliner,
@@ -389,6 +399,7 @@ and the scene runs on a fake clock, one fixed step per frame, so every run sees 
 - `camera`: a jump across the eras lifts off the thread and holds its heading, stepping on in mid-ride
   keeps the camera moving, and labels stay on their lights while it rides
 - `map`: the map of Arrakis opens from an event's place, names its places without overlap, and leads back
+- `shaders`: a ride through new scenes finds their shaders built already
 - `scenes`: every scene stands in clear view where its event opens: at least half of its ground on screen,
   beside the card and out from under the labels' boxes. Dunes in front of a scene are not checked.
 

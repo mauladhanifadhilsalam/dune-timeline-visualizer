@@ -16,6 +16,7 @@ import { resolve, type Resolved, type ResolvedEvent } from './timeline/model';
 import { blendPlacement, placementFrom, type Placement } from './timeline/placement';
 import { invertScale, type Scale } from './timeline/scale';
 import { $, h } from './ui/dom';
+import { graphicsOf, type Drawing } from './ui/graphics';
 import { renderAbout, renderIndex } from './ui/dialogs';
 import { PRIMER } from './data/primer';
 import { primerSections } from './ui/primer';
@@ -67,7 +68,8 @@ function webglAvailable(): boolean {
 
 export function createApp(): void {
   const intro = $('#intro');
-  if (!webglAvailable()) {
+  const drawable = webglAvailable();
+  if (!drawable) {
     const err = $('#intro-error');
     err.textContent =
       'This browser cannot start WebGL, so the 3D path cannot be drawn. The Index below still lists every event.';
@@ -106,8 +108,9 @@ export function createApp(): void {
   // Until the scene exists (or if it never can), picking from a dialog just closes it.
   let pick: (id: string) => void = () => {};
   let ask: (id: NovelId) => void = () => {};
+  let drawn: () => Drawing | null = () => null;
   const openAbout = () => {
-    renderAbout(aboutDlg, res, () => aboutDlg.close(), { event: (id) => pick(id), novel: (id) => ask(id) });
+    renderAbout(aboutDlg, res, () => aboutDlg.close(), { event: (id) => pick(id), novel: (id) => ask(id) }, drawn());
     aboutDlg.showModal();
   };
   const openIndex = () => {
@@ -122,10 +125,11 @@ export function createApp(): void {
   $('#btn-about').addEventListener('click', openAbout);
   $('#btn-index').addEventListener('click', openIndex);
 
-  if (!webglAvailable()) return;
+  if (!drawable) return;
 
   // ── Scene ─────────────────────────────────────────────────────────────────────────────────
-  const world = new World($('#stage'));
+  const stage = $('#stage');
+  const world = new World(stage);
   const path = new GoldenPath();
   const pathMesh = createPathMesh(path);
   const desert = createDesert(path);
@@ -692,6 +696,7 @@ export function createApp(): void {
       beforeMap = { eye: world.camera.position.clone(), target: c.target.clone(), ground: world.groundAt, max: c.maxDistance, polar: c.maxPolarAngle };
       world.showScene(arrakis.scene);
       arrakis.light(true);
+      if (!watched) world.prepare(true);
       world.groundAt = arrakis.groundAt;
       c.maxDistance = 6000;
       c.maxPolarAngle = Math.PI * 0.42;
@@ -1338,6 +1343,11 @@ export function createApp(): void {
   // (Not for the browser tests, whose clock says nothing about how long a frame took to draw.)
   const pace = watched ? null : new Pace();
   document.addEventListener('visibilitychange', () => pace?.rest());
+  const graphics = graphicsOf(world.renderer.getContext());
+  drawn = () => {
+    const { width, height } = world.renderer.domElement;
+    return { ...graphics, width, height, rate: pace?.typical ? 1000 / pace.typical : 0 };
+  };
 
   function frameLoop(): void {
     // performance.now() rather than the rAF timestamp: identical in browsers, and it lets a test
@@ -1345,8 +1355,15 @@ export function createApp(): void {
     const now = performance.now();
     const dt = Math.min(Math.max((now - last) / 1000, 0), 0.1);
     last = now;
-    elapsed += dt;
+    // While what is to be shown has its shaders built, the last picture stays and the story waits.
+    if (!world.ready(now)) {
+      pace?.rest();
+      requestAnimationFrame(frameLoop);
+      return;
+    }
+    stage.classList.add('is-drawn');
     const detail = pace?.frame(now);
+    elapsed += dt;
     if (detail) {
       world.setResolution(detail.resolution);
       desert.setShadows(detail.shadows);
@@ -1428,5 +1445,8 @@ export function createApp(): void {
     world.render();
     requestAnimationFrame(frameLoop);
   }
+  // Its shaders first: what the title card stands before, or, where a link goes straight to one place
+  // in it, everything on the way there. (The browser tests count frames, and wait for each instead.)
+  if (!watched) world.prepare(entered);
   requestAnimationFrame(frameLoop);
 }

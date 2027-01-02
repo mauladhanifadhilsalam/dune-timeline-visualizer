@@ -10,6 +10,7 @@ import {
 import { IDEAS, THREADS, THRESHOLDS, type ThreadId } from '../data/ideas';
 import type { NovelId } from '../data/types';
 import { h } from './dom';
+import type { Drawing } from './graphics';
 import { primerSections } from './primer';
 
 /** A link out of the app, in a new tab that gets no handle back on this one. */
@@ -20,6 +21,7 @@ export function renderAbout(
   res: Resolved,
   onClose: () => void,
   go: { event: (id: string) => void; novel: (id: NovelId) => void },
+  drawing: Drawing | null,
 ): void {
   const leave = (fn: () => void) => () => {
     onClose();
@@ -173,7 +175,26 @@ export function renderAbout(
           h('dd', null, outLink('https://www.instagram.com/altf4m8/', '@altf4m8')),
           h('dt', null, 'Map of Arrakis'),
           h('dd', null, 'after the map Dorothy de Fontaine drew for Dune'),
+          ...(drawing
+            ? [
+                h('dt', null, 'Drawn by'),
+                h(
+                  'dd',
+                  null,
+                  `${drawing.name}, at ${drawing.width} × ${drawing.height}`,
+                  drawing.rate ? `, ${Math.round(drawing.rate)} frames a second` : '',
+                ),
+              ]
+            : []),
         ),
+        // No page can choose this on Windows: it is given whatever the system has picked for the browser.
+        drawing?.modest && navigator.userAgent.includes('Windows')
+          ? h(
+              'p',
+              { class: 'fineprint' },
+              'If this computer has a faster graphics processor, Windows has not given it to the browser. To change that: Settings, System, Display, Graphics, add the browser, choose High performance, and start the browser again.',
+            )
+          : null,
       ),
       h(
         'p',

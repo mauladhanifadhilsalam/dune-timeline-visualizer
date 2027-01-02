@@ -8,6 +8,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { FOG_COLOR, duneHeight } from './desert';
 import { FOV } from './framing';
 import { PATH_HALF_X } from './path';
+import { Warmup } from './warm';
 
 const easeInOutCubic = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const easeOutCubic = (x: number) => 1 - Math.pow(1 - x, 3);
@@ -61,6 +62,7 @@ export class World {
   readonly labelRenderer: CSS2DRenderer;
   readonly controls: OrbitControls;
   private readonly composer: EffectComposer;
+  private readonly warmup: Warmup;
   private readonly bloom: UnrealBloomPass;
   private readonly fog: THREE.FogExp2;
   private flight: Flight | null = null;
@@ -86,7 +88,9 @@ export class World {
   private readonly turned = new THREE.Spherical();
 
   constructor(private readonly container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    // (Without smoothing of its own: all that is drawn straight onto it is the finished picture, one
+    // sheet with no edges in it, and smoothing that costs four times the memory for nothing.)
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -130,6 +134,7 @@ export class World {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.6, 0.45, 0.96);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    this.warmup = new Warmup(this.renderer, this.camera);
 
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
@@ -156,7 +161,10 @@ export class World {
     this.renderer.setSize(w, h);
     this.composer.setPixelRatio(pr);
     this.composer.setSize(w, h);
-    this.bloom.resolution.set(w, h);
+    // The glow is all blur: worked out at the page's own size it looks the same on a screen with more
+    // pixels than that, for a fraction of the work, and is as wide on one screen as on another.
+    const glow = Math.min(pr, 1);
+    this.bloom.setSize(w * glow, h * glow);
     this.labelRenderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.applyViewOffset();
@@ -192,6 +200,16 @@ export class World {
     });
     this.shown = scene;
     this.renderPass.scene = scene;
+  }
+
+  /** Have the shaders of what is shown built ahead: what is in view, then the rest; or `all` of it first. */
+  prepare(all: boolean): void {
+    this.warmup.start(this.shown, this.composer.readBuffer, all);
+  }
+
+  /** Whether the scene can be drawn without the page standing still while shaders are built. Ask once a frame. */
+  ready(now: number): boolean {
+    return this.warmup.ready(now);
   }
 
   /** The haze the distance fades into, which is also the backdrop behind everything. */
@@ -297,7 +315,7 @@ export class World {
     if (f && dt > 0) this.velocity.copy(this.camera.position).sub(this.eyeBefore).divideScalar(dt);
     else this.velocity.set(0, 0, 0);
     this.view(this.seen);
-    this.controls.update();
+    this.controls.update(dt);
     if (f && this.look) {
       // What they did this frame, to be carried on into the next, which the flight places afresh.
       this.view(this.turned);
